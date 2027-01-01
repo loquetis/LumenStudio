@@ -79,10 +79,10 @@ def test_frozen_build_finds_bundled_transcribe_script(monkeypatch, tmp_path):
     monkeypatch.setattr("app.paths.sys._MEIPASS", str(tmp_path), raising=False)
     monkeypatch.setattr("app.paths.sys.frozen", True, raising=False)
     assert transcribe_script_path() == script.resolve()
-    build = Path("scripts/build_windows.ps1").read_text(encoding="utf-8")
-    assert "app/tools/transcribe.py;app/tools" in build
-    spec = Path("packaging/lumen_studio.spec").read_text(encoding="utf-8")
+    spec = Path("packaging/lumen_engine.spec").read_text(encoding="utf-8")
     assert "app/tools/transcribe.py" in spec
+    build = Path("scripts/build_windows.ps1").read_text(encoding="utf-8")
+    assert "lumen_engine.spec" in build
 
 
 def test_per_model_workflows_use_real_nodes():

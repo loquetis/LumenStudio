@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,15 @@ class GenerateBody(BaseModel):
 
 def create_app(studio: Studio) -> FastAPI:
     app = FastAPI(title=APP_NAME, version=__version__, default_response_class=UTF8JSONResponse)
+
+    @app.middleware("http")
+    async def require_launch_token(request: Request, call_next):
+        expected = os.environ.get("LUMEN_API_TOKEN") or ""
+        if expected and request.url.path.startswith("/api"):
+            got = request.headers.get("x-lumen-token") or request.query_params.get("token") or ""
+            if got != expected:
+                return UTF8JSONResponse({"detail": "unauthorized"}, status_code=401)
+        return await call_next(request)
     app.state.studio = studio
     listeners: list[asyncio.Queue] = []
 
@@ -106,6 +116,13 @@ def create_app(studio: Studio) -> FastAPI:
     def scan_models(body: dict[str, Any] | None = None) -> dict[str, Any]:
         folders = (body or {}).get("folders")
         return studio.registry.scan(folders)
+
+    @app.post("/api/models/yaml-sync")
+    def yaml_sync() -> dict[str, Any]:
+        folders = [item["path"] for item in studio.registry.list_storage_folders()]
+        if studio.registry.yaml_sync:
+            studio.registry.yaml_sync.sync_folders(folders)
+        return {"ok": True, "folders": folders, "path": str(studio.settings.extra_model_paths_file() or "")}
 
     @app.post("/api/models/storage")
     def add_storage(body: dict[str, Any]) -> dict[str, Any]:
@@ -328,7 +345,13 @@ def create_app(studio: Studio) -> FastAPI:
 
         return StreamingResponse(gen(), media_type="text/event-stream; charset=utf-8")
 
-    if WEB_DIR.exists():
+    @app.post("/api/shutdown")
+    def shutdown() -> dict[str, Any]:
+        studio.stop()
+        return {"ok": True}
+
+    # The HTML UI is not served. It remains on disk only when LUMEN_WEB_UI=1 for local debugging.
+    if os.environ.get("LUMEN_WEB_UI") == "1" and WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
         @app.get("/")

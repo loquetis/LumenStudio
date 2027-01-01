@@ -19,3 +19,6 @@ test-results/
 *.egg-info/
 .DS_Store
 Thumbs.db
+native/**/bin/
+native/**/obj/
+*.user

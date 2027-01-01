@@ -50,8 +50,7 @@ def test_full_api_surface(tmp_path):
     assert exported.status_code == 200
 
     html = client.get("/")
-    assert html.status_code == 200
-    assert "Lumen Studio" in html.text
+    assert html.status_code == 404
     studio.stop()
 
 
