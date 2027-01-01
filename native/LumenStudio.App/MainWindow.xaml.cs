@@ -8,8 +8,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LumenStudio.Core;
-using CommunityToolkit.WinUI.Notifications;
 using Microsoft.Win32;
+using Windows.Data.Xml.Dom;
+using Windows.UI.Notifications;
 
 namespace LumenStudio.App;
 
@@ -161,7 +162,11 @@ public partial class MainWindow : Window
         _lastDone = key;
         try
         {
-            new ToastContentBuilder().AddText("Lumen Studio").AddText(done.Title + " finished").Show();
+            var xml = new XmlDocument();
+            var title = System.Security.SecurityElement.Escape("Lumen Studio") ?? "Lumen Studio";
+            var body = System.Security.SecurityElement.Escape(done.Title + " finished") ?? "Job finished";
+            xml.LoadXml($"<toast><visual><binding template=\"ToastGeneric\"><text>{title}</text><text>{body}</text></binding></visual></toast>");
+            ToastNotificationManager.CreateToastNotifier("LumenStudio").Show(new ToastNotification(xml));
         }
         catch
         {
