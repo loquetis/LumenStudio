@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Lumen Studio" Height="900" Width="1440"
         WindowStartupLocation="CenterScreen"
+        Background="#0E1218"
         KeyDown="OnKeyDown">
   <Window.TaskbarItemInfo>
     <TaskbarItemInfo x:Name="TaskProgress" ProgressState="None" />
@@ -40,7 +41,7 @@
     </Border>
 
     <Grid Margin="18">
-      <ScrollViewer x:Name="ScreenHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
+      <ScrollViewer x:Name="ScreenHost" Background="#0E1218" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
       <Border x:Name="PaletteOverlay" Visibility="Collapsed" Background="#CC0E1218" Panel.ZIndex="10">
         <Border Width="520" VerticalAlignment="Top" Margin="0,80,0,0" Background="#1E2633" BorderBrush="#7CC4FF" BorderThickness="1" Padding="14" CornerRadius="10">
           <StackPanel>

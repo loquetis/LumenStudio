@@ -48,7 +48,7 @@ public class SmokeTests
                 window.FindFirstDescendant(cf => cf.ByAutomationId("NavLibrary"))!.AsButton().Invoke();
                 Wait.UntilInputIsProcessed();
                 return window.FindFirstDescendant(cf => cf.ByAutomationId("AssetCard")) != null;
-            }, TimeSpan.FromSeconds(90)).Result;
+            }, TimeSpan.FromSeconds(90), ignoreException: true).Result;
             Assert.True(cardReady);
 
             var card = window.FindFirstDescendant(cf => cf.ByAutomationId("AssetCard"));

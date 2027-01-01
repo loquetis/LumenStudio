@@ -44,8 +44,15 @@ jobs:
           $shots = Join-Path $pwd "docs\screenshots"
           New-Item -ItemType Directory -Force -Path $shots | Out-Null
           $data = Join-Path $env:TEMP "lumen-shots"
-          & ".\dist\LumenStudio-2.0.0-win-x64\LumenStudio.exe" --mock --data-dir $data --capture $shots
+          $exe = ".\dist\LumenStudio-2.0.0-win-x64\LumenStudio.exe"
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--mock", "--data-dir", $data, "--capture", $shots) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Screenshot capture failed with exit $($proc.ExitCode)" }
           Get-ChildItem $shots
+          foreach ($name in @("home.png", "image.png", "video.png", "autovideo.png", "music.png", "projects.png", "library.png", "models.png", "queue.png", "settings.png", "viewer.png")) {
+            $file = Join-Path $shots $name
+            if (-not (Test-Path $file)) { throw "Missing screenshot $name" }
+            if ((Get-Item $file).LastWriteTime -lt (Get-Date).AddMinutes(-20)) { throw "Screenshot $name was not refreshed" }
+          }
       - name: Upload portable build and installer
         uses: actions/upload-artifact@v4
         with:

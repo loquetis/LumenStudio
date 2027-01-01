@@ -485,7 +485,7 @@ public partial class MainWindow : Window
                 Margin = new Thickness(0, 3, 0, 3),
             };
             panel.Children.Add(line);
-            var output = job.OutputPaths.FirstOrDefault();
+            var output = job.OutputPaths?.FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(output))
                 panel.Children.Add(AssetCard(new AssetDto { Path = output, Kind = job.Kind, Label = job.Title, Model = job.Model }));
         }
@@ -690,7 +690,35 @@ public partial class MainWindow : Window
 
     public async Task CaptureScreensAsync(string directory)
     {
+        try
+        {
+            await CaptureScreensCoreAsync(directory);
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(Path.Combine(directory, "capture-error.txt"), ex.ToString());
+            Application.Current.Shutdown(1);
+        }
+    }
+
+    private async Task CaptureScreensCoreAsync(string directory)
+    {
         Directory.CreateDirectory(directory);
+        if (Client != null)
+        {
+            await Client.PostAsync("/api/generate/image", App.ViewModel.ImagePayload());
+            for (var i = 0; i < 40 && _assets.Count == 0; i++)
+            {
+                await Task.Delay(500);
+                var library = await Client.LibraryAsync();
+                if (library.TryGetProperty("assets", out var assets))
+                {
+                    _assets.Clear();
+                    foreach (var item in assets.EnumerateArray())
+                        _assets.Add(ReadAsset(item));
+                }
+            }
+        }
         var map = new Dictionary<string, string>
         {
             ["Home"] = "home.png",
