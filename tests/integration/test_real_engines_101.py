@@ -1,3 +1,5 @@
+import os
+import sys
 from pathlib import Path
 
 from app.studio import Studio
@@ -5,12 +7,21 @@ from app.workflows import fill_workflow
 from tests.mocks.fake_comfy import start_fake_comfy
 
 
+def _write_python(root: Path) -> None:
+    if os.name == "nt":
+        bindir = root / "Scripts"
+        bindir.mkdir(parents=True, exist_ok=True)
+        (bindir / "python.cmd").write_text(f'@echo off\r\n"{sys.executable}" %*\r\n', encoding="utf-8")
+    else:
+        py = root / "python"
+        py.write_text(f"#!/bin/sh\nexec '{sys.executable}' \"$@\"\n", encoding="utf-8")
+        py.chmod(0o755)
+
+
 def _engine(tmp_path: Path) -> Path:
     engine = tmp_path / "voice"
     engine.mkdir()
-    py = engine / "python"
-    py.write_text("#!/bin/sh\nexec python3 \"$@\"\n", encoding="utf-8")
-    py.chmod(0o755)
+    _write_python(engine)
     (engine / "clone.py").write_text(
         "import argparse, wave, math, struct\n"
         "p=argparse.ArgumentParser(); p.add_argument('--ref'); p.add_argument('--ref-text-file'); p.add_argument('--script'); p.add_argument('--out'); p.add_argument('--seed'); p.add_argument('--speed')\n"
@@ -31,9 +42,7 @@ def test_voice_and_whisper_real_paths(tmp_path):
     engine = _engine(tmp_path)
     whisper = tmp_path / "whisper"
     whisper.mkdir()
-    py = whisper / "python"
-    py.write_text("#!/bin/sh\nexec python3 \"$@\"\n", encoding="utf-8")
-    py.chmod(0o755)
+    _write_python(whisper)
     script = tmp_path / "fake_transcribe.py"
     script.write_text(
         "import argparse\nfrom pathlib import Path\n"
