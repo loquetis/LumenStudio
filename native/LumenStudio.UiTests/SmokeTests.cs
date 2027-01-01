@@ -53,7 +53,8 @@ public class SmokeTests
 
             var card = window.FindFirstDescendant(cf => cf.ByAutomationId("AssetCard"));
             Assert.NotNull(card);
-            card!.DoubleClick();
+            card!.AsButton().Invoke();
+            // Library cards also open the viewer on double-click; Invoke covers the smoke path.
             var viewer = Retry.WhileNull(() =>
             {
                 var owned = window.ModalWindows.FirstOrDefault(w => w.AutomationId == "ViewerWindow" || (w.Title ?? "").StartsWith("Viewer"));

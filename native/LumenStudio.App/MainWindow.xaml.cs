@@ -860,16 +860,17 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    private Border AssetCard(AssetDto asset, bool selectable = false)
+    private System.Windows.Controls.Button AssetCard(AssetDto asset, bool selectable = false)
     {
-        var card = new Border
+        var card = new System.Windows.Controls.Button
         {
             Width = 188,
             Margin = new Thickness(0, 0, 10, 10),
             Padding = new Thickness(8),
             Background = new SolidColorBrush(Color.FromRgb(30, 38, 51)),
-            CornerRadius = new CornerRadius(10),
+            Foreground = new SolidColorBrush(Color.FromRgb(232, 238, 247)),
             Cursor = Cursors.Hand,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             BorderBrush = _selectedAssets.Contains(asset.Id) ? new SolidColorBrush(Color.FromRgb(124, 196, 255)) : Brushes.Transparent,
             BorderThickness = new Thickness(2),
         };
@@ -882,17 +883,17 @@ public partial class MainWindow : FluentWindow
             stack.Children.Add(TextPreview(asset));
         stack.Children.Add(new System.Windows.Controls.TextBlock { Text = asset.Label ?? Path.GetFileName(asset.Path), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) });
         stack.Children.Add(Muted(asset.Model ?? kind));
-        card.Child = stack;
-        card.MouseLeftButtonUp += (_, e) =>
+        card.Content = stack;
+        card.Click += (_, _) =>
         {
-            if (e.ClickCount >= 2) OpenViewer(asset);
-            else if (selectable)
+            if (selectable)
             {
                 if (!_selectedAssets.Add(asset.Id)) _selectedAssets.Remove(asset.Id);
                 ScreenHost.Content = LibraryScreen();
             }
             else OpenViewer(asset);
         };
+        card.MouseDoubleClick += (_, _) => OpenViewer(asset);
         return card;
     }
 
