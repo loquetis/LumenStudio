@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LumenStudio.Core;
 using Microsoft.Win32;
+using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace LumenStudio.App;
@@ -30,6 +31,7 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         InitializeComponent();
+        ApplicationThemeManager.Apply(this);
         WindowPlacement.Restore(this);
         _timer.Tick += async (_, _) => await RefreshLiveAsync();
         Loaded += (_, _) =>
@@ -208,7 +210,9 @@ public partial class MainWindow : FluentWindow
     private UIElement HomeScreen()
     {
         var panel = new StackPanel();
-        var hero = new Card { Margin = new Thickness(0, 0, 0, 16), Padding = new Thickness(20) };
+        var hero = SurfaceCard();
+        hero.Margin = new Thickness(0, 0, 0, 16);
+        hero.Padding = new Thickness(20);
         hero.Content = new StackPanel
         {
             Children =
@@ -236,14 +240,19 @@ public partial class MainWindow : FluentWindow
 
     private Card QuickCard(string title, string eta, string automationId, string screen)
     {
-        var button = new Wpf.Ui.Controls.Button { Content = "Open", Appearance = ControlAppearance.Primary, Margin = new Thickness(0, 8, 0, 0) };
+        var button = PaintButton(new Wpf.Ui.Controls.Button { Content = "Open", Appearance = ControlAppearance.Primary, Margin = new Thickness(0, 8, 0, 0) });
         button.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, automationId);
         button.Click += async (_, _) => { ShowScreen(screen); await ReloadScreenAsync(); };
         var stack = new StackPanel();
-        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold });
+        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = TextBrush });
         stack.Children.Add(Muted(eta));
         stack.Children.Add(button);
-        return new Card { Width = 220, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(14), Content = stack };
+        var card = SurfaceCard();
+        card.Width = 220;
+        card.Margin = new Thickness(0, 0, 12, 12);
+        card.Padding = new Thickness(14);
+        card.Content = stack;
+        return card;
     }
 
     private UIElement ImageScreen()
@@ -267,7 +276,7 @@ public partial class MainWindow : FluentWindow
         var presets = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var preset in new[] { "1:1", "16:9", "9:16" })
         {
-            var chip = new Wpf.Ui.Controls.Button { Content = preset, Margin = new Thickness(0, 0, 8, 8) };
+            var chip = PaintButton(new Wpf.Ui.Controls.Button { Content = preset, Margin = new Thickness(0, 0, 8, 8) });
             chip.Click += (_, _) => { Vm.ApplySizePreset(preset); ScreenHost.Content = ImageScreen(); };
             presets.Children.Add(chip);
         }
@@ -307,7 +316,7 @@ public partial class MainWindow : FluentWindow
         advanced.Content = adv;
         panel.Children.Add(advanced);
 
-        var generate = new Wpf.Ui.Controls.Button { Content = "Generate", Appearance = ControlAppearance.Primary };
+        var generate = PaintButton(new Wpf.Ui.Controls.Button { Content = "Generate", Appearance = ControlAppearance.Primary });
         generate.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "GenerateImage");
         generate.Click += async (_, _) =>
         {
@@ -359,13 +368,12 @@ public partial class MainWindow : FluentWindow
         var length = Field(Vm.VideoLength.ToString("0.0"));
         advanced.Content = Row(Labeled("Steps", steps), Labeled("CFG", cfg), Labeled("Length seconds", length));
         panel.Children.Add(advanced);
-        panel.Children.Add(new Card
-        {
-            Margin = new Thickness(0, 8, 0, 8),
-            Padding = new Thickness(12),
-            Content = Muted("Timeline  ·  V1 picture   A1 narration   A2 music bed   T1 captions"),
-        });
-        var generate = new Wpf.Ui.Controls.Button { Content = "Generate clip", Appearance = ControlAppearance.Primary };
+        var timeline = SurfaceCard();
+        timeline.Margin = new Thickness(0, 8, 0, 8);
+        timeline.Padding = new Thickness(12);
+        timeline.Content = Muted("Timeline  ·  V1 picture   A1 narration   A2 music bed   T1 captions");
+        panel.Children.Add(timeline);
+        var generate = PaintButton(new Wpf.Ui.Controls.Button { Content = "Generate clip", Appearance = ControlAppearance.Primary });
         generate.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "GenerateVideo");
         generate.Click += async (_, _) =>
         {
@@ -407,7 +415,7 @@ public partial class MainWindow : FluentWindow
         var auto = new Wpf.Ui.Controls.ToggleSwitch { Content = "Fully automatic (skip review)", IsChecked = Vm.AutoFullyAutomatic };
         auto.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "AutoFullyAutomatic");
         panel.Children.Add(music); panel.Children.Add(captions); panel.Children.Add(auto);
-        var create = new Wpf.Ui.Controls.Button { Content = "Create video", Appearance = ControlAppearance.Primary };
+        var create = PaintButton(new Wpf.Ui.Controls.Button { Content = "Create video", Appearance = ControlAppearance.Primary });
         create.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "CreateAutoVideo");
         create.Click += async (_, _) =>
         {
@@ -448,7 +456,7 @@ public partial class MainWindow : FluentWindow
     {
         var scene = Vm.Scenes[index];
         var stack = new StackPanel();
-        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = $"{scene.Id}  {scene.Heading}", FontWeight = FontWeights.SemiBold });
+        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = $"{scene.Id}  {scene.Heading}", FontWeight = FontWeights.SemiBold, Foreground = TextBrush });
         var text = Area("SceneText" + index, scene.Text);
         text.TextChanged += (_, _) => scene.Text = text.Text;
         var visual = Area("SceneVisual" + index, scene.VisualPrompt);
@@ -470,7 +478,11 @@ public partial class MainWindow : FluentWindow
             ScreenHost.Content = AutoVideoScreen();
         });
         stack.Children.Add(Row(up, down, regen));
-        return new Card { Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(12), Content = stack };
+        var card = SurfaceCard();
+        card.Margin = new Thickness(0, 0, 0, 10);
+        card.Padding = new Thickness(12);
+        card.Content = stack;
+        return card;
     }
 
     private UIElement MusicScreen()
@@ -502,7 +514,7 @@ public partial class MainWindow : FluentWindow
         var key = Field(Vm.MusicKey);
         advanced.Content = Row(Labeled("Seed", seed), Labeled("BPM", bpm), Labeled("Key", key));
         panel.Children.Add(advanced);
-        var make = new Wpf.Ui.Controls.Button { Content = "Make music", Appearance = ControlAppearance.Primary };
+        var make = PaintButton(new Wpf.Ui.Controls.Button { Content = "Make music", Appearance = ControlAppearance.Primary });
         make.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "MakeMusic");
         make.Click += async (_, _) =>
         {
@@ -575,7 +587,11 @@ public partial class MainWindow : FluentWindow
             await ReloadScreenAsync();
         }, primary: true));
         foreach (var project in Vm.Projects)
-            panel.Children.Add(new Card { Margin = new Thickness(0, 0, 0, 8), Padding = new Thickness(12), Content = new System.Windows.Controls.TextBlock { Text = $"{project.Name}   {project.Kind}   {project.AssetCount} assets" } });
+            var projectCard = SurfaceCard();
+            projectCard.Margin = new Thickness(0, 0, 0, 8);
+            projectCard.Padding = new Thickness(12);
+            projectCard.Content = new System.Windows.Controls.TextBlock { Text = $"{project.Name}   {project.Kind}   {project.AssetCount} assets", Foreground = TextBrush };
+            panel.Children.Add(projectCard);
         return panel;
     }
 
@@ -679,7 +695,7 @@ public partial class MainWindow : FluentWindow
     {
         var panel = new StackPanel();
         panel.Children.Add(Heading("Queue & Logs", "Parent jobs expand into child steps."));
-        var pause = new Wpf.Ui.Controls.Button { Content = Vm.QueuePaused ? "Resume" : "Pause", Margin = new Thickness(0, 0, 0, 12) };
+        var pause = PaintButton(new Wpf.Ui.Controls.Button { Content = Vm.QueuePaused ? "Resume" : "Pause", Margin = new Thickness(0, 0, 0, 12) });
         pause.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "QueuePause");
         pause.Click += async (_, _) =>
         {
@@ -696,13 +712,13 @@ public partial class MainWindow : FluentWindow
         var filters = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var source in new[] { "all", "app", "comfy", "tts", "whisper", "ffmpeg", "gpu" })
         {
-            var chip = new Wpf.Ui.Controls.Button { Content = source, Margin = new Thickness(0, 0, 6, 8) };
+            var chip = PaintButton(new Wpf.Ui.Controls.Button { Content = source, Margin = new Thickness(0, 0, 6, 8) });
             chip.Click += async (_, _) => { Vm.LogFilter = source; await LoadLogsAsync(); ScreenHost.Content = QueueScreen(); };
             filters.Children.Add(chip);
         }
         foreach (var level in new[] { "all", "info", "warning", "error" })
         {
-            var chip = new Wpf.Ui.Controls.Button { Content = level, Margin = new Thickness(0, 0, 6, 8) };
+            var chip = PaintButton(new Wpf.Ui.Controls.Button { Content = level, Margin = new Thickness(0, 0, 6, 8) });
             chip.Click += async (_, _) => { Vm.LogLevel = level; await LoadLogsAsync(); ScreenHost.Content = QueueScreen(); };
             filters.Children.Add(chip);
         }
@@ -734,6 +750,8 @@ public partial class MainWindow : FluentWindow
             TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            Foreground = TextBrush,
+            Background = FieldBrush,
             Text = string.Join(Environment.NewLine, Vm.Logs.Select(l => $"{l.LocalTime} [{l.Level}/{l.Source}] {l.Message}")),
         };
         panel.Children.Add(log);
@@ -744,7 +762,7 @@ public partial class MainWindow : FluentWindow
     private Card JobCard(JobDto job)
     {
         var stack = new StackPanel();
-        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = job.Title, FontWeight = FontWeights.SemiBold, FontSize = 15 });
+        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = job.Title, FontWeight = FontWeights.SemiBold, FontSize = 15, Foreground = TextBrush });
         stack.Children.Add(Muted($"{job.Model}   {job.Status}   {Formatters.Timing(job)} elapsed   ETA {Formatters.Hms(job.RemainingSeconds)}"));
         stack.Children.Add(new ProgressBar { Minimum = 0, Maximum = 1, Value = Math.Clamp(job.Progress, 0, 1), Height = 6, Margin = new Thickness(0, 6, 0, 6) });
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
@@ -771,7 +789,11 @@ public partial class MainWindow : FluentWindow
                 stack.Children.Add(Muted($"    {child.Status}  {child.Title}  {Formatters.Timing(child)} / ~{Formatters.Hms(child.EstimateSeconds)}  {child.StageMessage}"));
             }
         }
-        return new Card { Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(8), Content = stack };
+        var card = SurfaceCard();
+        card.Margin = new Thickness(0, 0, 0, 6);
+        card.Padding = new Thickness(8);
+        card.Content = stack;
+        return card;
     }
 
     private UIElement SettingsScreen()
@@ -791,7 +813,7 @@ public partial class MainWindow : FluentWindow
         };
             _settingsBoxes[key] = box;
             var row = new DockPanel();
-            var browse = new Wpf.Ui.Controls.Button { Content = "Browse" };
+            var browse = PaintButton(new Wpf.Ui.Controls.Button { Content = "Browse" });
             browse.Click += (_, _) =>
             {
                 var picked = key.Contains("url") ? null : (key.Contains("path") && !key.Contains("dir") && !key.Contains("root") && !key.Contains("venv") ? PickFile() : PickFolder());
@@ -892,7 +914,7 @@ public partial class MainWindow : FluentWindow
             stack.Children.Add(Thumb(asset.Path));
         else
             stack.Children.Add(TextPreview(asset));
-        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = asset.Label ?? Path.GetFileName(asset.Path), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) });
+        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = asset.Label ?? Path.GetFileName(asset.Path), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0), Foreground = TextBrush });
         stack.Children.Add(Muted(asset.Model ?? kind));
         card.Content = stack;
         card.Click += (_, _) =>
@@ -1088,13 +1110,13 @@ public partial class MainWindow : FluentWindow
 
     private static System.Windows.Controls.TextBlock Heading(string title, string sub)
     {
-        var block = new System.Windows.Controls.TextBlock { Text = title, FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) };
+        var block = new System.Windows.Controls.TextBlock { Text = title, FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4), Foreground = TextBrush };
         block.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "ScreenTitle");
         return block;
     }
 
-    private static System.Windows.Controls.TextBlock Muted(string text) => new() { Text = text, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
-    private static System.Windows.Controls.TextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 8, 0, 4), Opacity = 0.75 };
+    private static System.Windows.Controls.TextBlock Muted(string text) => new() { Text = text, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap, Foreground = TextBrush };
+    private static System.Windows.Controls.TextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 8, 0, 4), Opacity = 0.75, Foreground = TextBrush };
     private static System.Windows.Controls.TextBox Field(string value) => new()
     {
         Text = value,
@@ -1152,10 +1174,29 @@ public partial class MainWindow : FluentWindow
 
     private Wpf.Ui.Controls.Button ActionButton(string text, Func<Task> action, bool primary = false)
     {
-        var button = new Wpf.Ui.Controls.Button { Content = text, Appearance = primary ? ControlAppearance.Primary : ControlAppearance.Secondary, Margin = new Thickness(0, 0, 8, 8) };
+        var button = PaintButton(new Wpf.Ui.Controls.Button { Content = text, Appearance = primary ? ControlAppearance.Primary : ControlAppearance.Secondary, Margin = new Thickness(0, 0, 8, 8) });
         button.Click += async (_, _) => await action();
         return button;
     }
+
+    private static readonly SolidColorBrush TextBrush = new(Color.FromRgb(232, 238, 247));
+    private static readonly SolidColorBrush FieldBrush = new(Color.FromRgb(23, 29, 39));
+    private static readonly SolidColorBrush ButtonBrush = new(Color.FromRgb(36, 48, 68));
+
+    private static Wpf.Ui.Controls.Button PaintButton(Wpf.Ui.Controls.Button button)
+    {
+        button.Foreground = TextBrush;
+        if (button.Appearance != ControlAppearance.Primary)
+            button.Background = ButtonBrush;
+        return button;
+    }
+
+    private static Card SurfaceCard() => new()
+    {
+        Background = FieldBrush,
+        Foreground = TextBrush,
+        BorderBrush = new SolidColorBrush(Color.FromRgb(44, 56, 74)),
+    };
 
     private static int ParseInt(string text, int fallback) => int.TryParse(text, out var value) ? value : fallback;
     private static double ParseDouble(string text, double fallback) => double.TryParse(text, out var value) ? value : fallback;

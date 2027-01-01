@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using LumenStudio.Core;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
 
 namespace LumenStudio.App;
 
@@ -20,6 +22,7 @@ public partial class App : Application
         DataDir = ArgValue(e.Args, "--data-dir")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumenStudio");
         Directory.CreateDirectory(DataDir);
+        ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica);
 
         var window = new MainWindow();
         MainWindow = window;

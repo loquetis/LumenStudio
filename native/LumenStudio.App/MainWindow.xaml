@@ -33,16 +33,16 @@
       <StackPanel Margin="12">
         <TextBlock Text="Lumen Studio" FontSize="20" FontWeight="SemiBold" Margin="8,4,0,0" />
         <TextBlock x:Name="VersionLabel" Text="2.0.1" Opacity="0.7" Margin="8,0,0,12" AutomationProperties.AutomationId="AppVersion" />
-        <ui:Button Content="Home" Icon="{ui:SymbolIcon Home24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Home" Click="NavClick" AutomationProperties.AutomationId="NavHome" />
-        <ui:Button Content="Image" Icon="{ui:SymbolIcon Image24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Image" Click="NavClick" AutomationProperties.AutomationId="NavImage" />
-        <ui:Button Content="Video" Icon="{ui:SymbolIcon Video24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Video" Click="NavClick" AutomationProperties.AutomationId="NavVideo" />
-        <ui:Button Content="Auto Video" Icon="{ui:SymbolIcon Wand24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Auto Video" Click="NavClick" AutomationProperties.AutomationId="NavAutoVideo" />
-        <ui:Button Content="Music &amp; Audio" Icon="{ui:SymbolIcon MusicNote224}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Music &amp; Audio" Click="NavClick" AutomationProperties.AutomationId="NavMusic" />
-        <ui:Button Content="Projects" Icon="{ui:SymbolIcon Folder24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Projects" Click="NavClick" AutomationProperties.AutomationId="NavProjects" />
-        <ui:Button Content="Library" Icon="{ui:SymbolIcon Library24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Library" Click="NavClick" AutomationProperties.AutomationId="NavLibrary" />
-        <ui:Button Content="Models" Icon="{ui:SymbolIcon Box24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Models" Click="NavClick" AutomationProperties.AutomationId="NavModels" />
-        <ui:Button Content="Queue &amp; Logs" Icon="{ui:SymbolIcon Timeline24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Queue &amp; Logs" Click="NavClick" AutomationProperties.AutomationId="NavQueue" />
-        <ui:Button Content="Settings" Icon="{ui:SymbolIcon Settings24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Settings" Click="NavClick" AutomationProperties.AutomationId="NavSettings" />
+        <ui:Button Content="Home" Icon="{ui:SymbolIcon Home24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Home" Click="NavClick" AutomationProperties.AutomationId="NavHome" />
+        <ui:Button Content="Image" Icon="{ui:SymbolIcon Image24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Image" Click="NavClick" AutomationProperties.AutomationId="NavImage" />
+        <ui:Button Content="Video" Icon="{ui:SymbolIcon Video24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Video" Click="NavClick" AutomationProperties.AutomationId="NavVideo" />
+        <ui:Button Content="Auto Video" Icon="{ui:SymbolIcon Wand24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Auto Video" Click="NavClick" AutomationProperties.AutomationId="NavAutoVideo" />
+        <ui:Button Content="Music &amp; Audio" Icon="{ui:SymbolIcon MusicNote224}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Music &amp; Audio" Click="NavClick" AutomationProperties.AutomationId="NavMusic" />
+        <ui:Button Content="Projects" Icon="{ui:SymbolIcon Folder24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Projects" Click="NavClick" AutomationProperties.AutomationId="NavProjects" />
+        <ui:Button Content="Library" Icon="{ui:SymbolIcon Library24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Library" Click="NavClick" AutomationProperties.AutomationId="NavLibrary" />
+        <ui:Button Content="Models" Icon="{ui:SymbolIcon Box24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Models" Click="NavClick" AutomationProperties.AutomationId="NavModels" />
+        <ui:Button Content="Queue &amp; Logs" Icon="{ui:SymbolIcon Timeline24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Queue &amp; Logs" Click="NavClick" AutomationProperties.AutomationId="NavQueue" />
+        <ui:Button Content="Settings" Icon="{ui:SymbolIcon Settings24}" Foreground="#E8EEF7" Background="#243044" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Settings" Click="NavClick" AutomationProperties.AutomationId="NavSettings" />
       </StackPanel>
       <Grid Grid.Column="1" Margin="8,8,16,8">
         <ScrollViewer x:Name="ScreenHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
