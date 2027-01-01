@@ -29,15 +29,16 @@ def posix_path(path: str | Path) -> str:
 
 
 def drive_letter_from_path(path: str | Path) -> str | None:
-    text = str(path)
-    if len(text) >= 2 and text[1] == ":":
-        return text[0].upper()
+    # Test stand-ins such as .../drive_E/... must win over the host drive (C: on Windows).
     for part in Path(path).parts:
-        if len(part) == 2 and part[1] == ":" and part[0].isalpha():
-            return part[0].upper()
         match = re.fullmatch(r"drive[_-]?([A-Za-z])", part)
         if match:
             return match.group(1).upper()
+        if len(part) == 2 and part[1] == ":" and part[0].isalpha():
+            return part[0].upper()
+    text = str(path)
+    if len(text) >= 2 and text[1] == ":":
+        return text[0].upper()
     return None
 
 

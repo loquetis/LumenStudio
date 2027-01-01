@@ -62,6 +62,7 @@ def test_workflows_and_yaml(tmp_path):
     data = load_yaml(yaml_path)
     assert data
     assert section_name_for(folder).startswith("lumen_")
+    assert section_name_for(tmp_path / "drive_E" / "AI" / "Models") == "lumen_e_drive"
     missing = ExtraPathsSync(None)
     assert missing.sync_folders([])["ok"] is False
 
