@@ -15,6 +15,9 @@ const state = {
   assets: [],
   filmstrip: [],
   preview: null,
+  autoPlan: null,
+  autoJob: null,
+  autoVideo: null,
   estimate: null,
   gpu: {},
   queue: {},
@@ -84,6 +87,7 @@ function renderHome() {
   const gpu = d.gpu || state.gpu || {};
   const name = d.greeting_name || "Corey";
   const tiles = [
+    ["Auto Video", "Topic to finished MP4", "autovideo", "script, scenes, voice"],
     ["New image", "Klein, 4 steps", "image", "~14 s"],
     ["New video", "Wan 2.2 clip", "video", "~6 min"],
     ["New song", "ACE-Step 1.5", "music", "~1 min 30 s"],
@@ -165,6 +169,59 @@ function imageForm() {
           ${field("Output format", `<select id="img-format"><option>png</option><option>jpg</option><option>webp</option></select>`)}
           <label><input id="img-lowvram" type="checkbox" /> Low-VRAM mode</label>
         </details>
+      </div>
+    </div>
+  `;
+}
+
+function autovideoScreen() {
+  const plan = state.autoPlan;
+  const scenes = (plan?.sections || []).map((scene, index) => `
+    <div class="card panel" data-scene="${index}">
+      <strong>${scene.id} · ${scene.heading || "Scene"}</strong>
+      <label class="field">Narration<textarea data-scene-text="${index}">${scene.text || ""}</textarea></label>
+      <label class="field">Visual prompt<textarea data-scene-visual="${index}">${scene.visual_prompt || ""}</textarea></label>
+      <div class="row">
+        <label class="field">Seconds<input data-scene-duration="${index}" type="number" value="${scene.duration || 4}" /></label>
+        <label class="field">On-screen text<input data-scene-onscreen="${index}" type="text" value="${scene.on_screen_text || ""}" /></label>
+      </div>
+    </div>`).join("");
+  return `
+    <h1>Auto Video</h1>
+    <p class="sub">Enter a topic. Lumen writes the script, makes the scenes, narrates, scores, captions and exports an MP4.</p>
+    <div class="grid-2">
+      <div class="panel">
+        ${field("Topic or subject", `<input id="av-topic" type="text" placeholder="how sourdough bread rises" />`)}
+        <div class="row">
+          ${field("Length (seconds)", `<input id="av-length" type="number" min="15" max="180" value="30" />`)}
+          ${field("Style or tone", `<input id="av-style" type="text" value="clear and cinematic" />`)}
+        </div>
+        ${field("Aspect ratio", `<select id="av-aspect"><option>16:9</option><option>9:16</option><option>1:1</option></select>`)}
+        <div class="row">
+          ${field("Voice engine", `<select id="av-voice"><option value="f5-tts">F5-TTS</option><option value="voxcpm2">VoxCPM2</option><option value="qwen3-tts">Qwen3-TTS</option></select>`)}
+          ${field("Reference voice", `<select id="av-ref"><option value="current">Newer voice reference (Dec 2)</option><option value="previous">Original voice (Nov 27)</option></select>`)}
+        </div>
+        <label><input id="av-music" type="checkbox" checked /> Music</label>
+        ${field("Music style", `<input id="av-music-style" type="text" value="warm lo-fi bed" />`)}
+        <label><input id="av-captions" type="checkbox" checked /> Captions</label>
+        <label><input id="av-auto" type="checkbox" /> Fully automatic (skip review)</label>
+        <details class="advanced" id="av-advanced">
+          <summary>Advanced</summary>
+          ${field("Video model", `<select id="av-video-model"><option value="kenburns">Still images with Ken Burns motion</option><option value="wan-2.2-ti2v-5b">Wan 2.2</option><option value="ltx-video-2b">LTX-Video 2B</option><option value="framepack">FramePack</option></select>`)}
+          ${field("Image model", `<select id="av-image-model"><option value="flux2-klein">FLUX.2 Klein</option><option value="z-image-turbo">Z-Image Turbo</option><option value="juggernaut-xi">Juggernaut XI</option></select>`)}
+          ${field("Scene count", `<input id="av-scenes" type="number" min="2" max="18" value="4" />`)}
+          ${field("Resolution", `<select id="av-res"><option>720p</option><option>1080p</option></select>`)}
+          ${field("LLM model", `<input id="av-llm" type="text" value="gemma-4-e4b" />`)}
+          ${field("Seed", `<input id="av-seed" type="number" value="42" />`)}
+        </details>
+        <div class="row" style="margin-top:12px">
+          <button class="primary" id="btn-autovideo">Create video</button>
+          <button class="ghost" id="btn-autovideo-approve" ${plan ? "" : "disabled"}>Approve script</button>
+        </div>
+      </div>
+      <div>
+        <div class="preview">${state.autoVideo ? `<video src="${mediaUrl(state.autoVideo)}" controls></video>` : `<span class="muted">Finished video appears here</span>`}</div>
+        <div id="av-review" style="margin-top:12px">${scenes || `<p class="muted">The editable script review appears here after the LLM writes the plan.</p>`}</div>
       </div>
     </div>
   `;
@@ -424,6 +481,7 @@ function render() {
     home: renderHome,
     image: () => `<h1>Image</h1>${imageForm()}`,
     video: () => `<h1>Video</h1>${videoForm()}`,
+    autovideo: autovideoScreen,
     music: () => `<h1>Music &amp; Audio</h1>${musicForm()}`,
     models: modelsScreen,
     queue: queueScreen,
@@ -465,6 +523,8 @@ function bindScreen() {
   if (genImg) genImg.addEventListener("click", generateImage);
   const genVid = $("#btn-generate-video");
   if (genVid) genVid.addEventListener("click", generateVideo);
+  $("#btn-autovideo")?.addEventListener("click", startAutoVideo);
+  $("#btn-autovideo-approve")?.addEventListener("click", approveAutoVideo);
   const make = $("#btn-make-music");
   if (make) make.addEventListener("click", makeMusic);
   const voice = $("#btn-voice");
@@ -539,6 +599,66 @@ async function generateImage() {
     await api("/api/generate/image", { method: "POST", body: JSON.stringify(body) });
   }
   setScreen("queue");
+}
+
+function autoVideoSettings() {
+  return {
+    topic: $("#av-topic")?.value,
+    length_seconds: Number($("#av-length")?.value || 30),
+    style: $("#av-style")?.value,
+    aspect: $("#av-aspect")?.value,
+    voice_engine: $("#av-voice")?.value,
+    voice_ref: $("#av-ref")?.value,
+    music: $("#av-music")?.checked,
+    music_style: $("#av-music-style")?.value,
+    captions: $("#av-captions")?.checked,
+    fully_automatic: $("#av-auto")?.checked,
+    video_model: $("#av-video-model")?.value,
+    image_model: $("#av-image-model")?.value,
+    scene_count: Number($("#av-scenes")?.value || 4),
+    resolution: $("#av-res")?.value,
+    llm_model: $("#av-llm")?.value,
+    seed: Number($("#av-seed")?.value || 42),
+  };
+}
+
+async function startAutoVideo() {
+  const job = await api("/api/autovideo/start", { method: "POST", body: JSON.stringify(autoVideoSettings()) });
+  state.autoJob = job.id;
+  setScreen("queue");
+  pollAutoVideo(job.id);
+}
+
+async function pollAutoVideo(jobId) {
+  for (let i = 0; i < 80; i++) {
+    const data = await api(`/api/autovideo/${jobId}`);
+    if (data.plan) state.autoPlan = data.plan;
+    const video = (data.job.output_paths || []).find((path) => String(path).endsWith(".mp4"));
+    if (video) state.autoVideo = video;
+    if (data.job.status === "review") {
+      setScreen("autovideo");
+      return;
+    }
+    if (["done", "failed", "cancelled"].includes(data.job.status)) {
+      if (state.screen === "autovideo") render();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+}
+
+async function approveAutoVideo() {
+  if (!state.autoJob || !state.autoPlan) return;
+  const sections = state.autoPlan.sections.map((scene, index) => ({
+    ...scene,
+    text: document.querySelector(`[data-scene-text="${index}"]`)?.value || scene.text,
+    visual_prompt: document.querySelector(`[data-scene-visual="${index}"]`)?.value || scene.visual_prompt,
+    duration: Number(document.querySelector(`[data-scene-duration="${index}"]`)?.value || scene.duration),
+    on_screen_text: document.querySelector(`[data-scene-onscreen="${index}"]`)?.value || scene.on_screen_text,
+  }));
+  await api(`/api/autovideo/${state.autoJob}/approve`, { method: "POST", body: JSON.stringify({ plan: { ...state.autoPlan, sections } }) });
+  setScreen("queue");
+  pollAutoVideo(state.autoJob);
 }
 
 async function generateVideo() {
@@ -828,6 +948,7 @@ function bindChrome() {
 function paletteItems() {
   const screens = [
     ["Home", "screen", "home"], ["Image", "screen", "image"], ["Video", "screen", "video"],
+    ["Auto Video", "screen", "autovideo"],
     ["Music & Audio", "screen", "music"], ["Models", "screen", "models"], ["Queue & Logs", "screen", "queue"],
     ["Settings", "screen", "settings"], ["Library", "screen", "library"], ["Projects", "screen", "projects"],
   ];

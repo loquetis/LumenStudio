@@ -104,7 +104,12 @@ class Handler(BaseHTTPRequestHandler):
                 if out_dir:
                     path = __import__("pathlib").Path(out_dir)
                     path.mkdir(parents=True, exist_ok=True)
-                    (path / f"{prompt_id}.png").write_bytes(b"fakepng")
+                    try:
+                        from PIL import Image
+
+                        Image.new("RGB", (320, 180), (180, 40, 40)).save(path / f"{prompt_id}.png")
+                    except Exception:
+                        (path / f"{prompt_id}.png").write_bytes(b"fakepng")
                 if prompt_id in STATE.queue:
                     STATE.queue.remove(prompt_id)
 

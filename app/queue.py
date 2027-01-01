@@ -15,7 +15,7 @@ from app.logs import LogBus
 from app.timers import JobTimer
 
 
-GPU_KINDS = {"image", "video", "music", "voice", "upscale", "transcribe", "sfx", "benchmark"}
+GPU_KINDS = {"image", "video", "music", "voice", "upscale", "transcribe", "sfx", "benchmark", "autovideo"}
 TERMINAL = {"done", "failed", "cancelled"}
 
 
@@ -221,6 +221,8 @@ class JobQueue:
             for job_id in self._order:
                 job = self._jobs[job_id]
                 if job["status"] != "queued":
+                    continue
+                if job.get("parent_id"):
                     continue
                 if job.get("gpu") and running_gpu:
                     continue

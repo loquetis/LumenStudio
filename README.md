@@ -8,7 +8,8 @@ The UI is a dark studio layout: basic settings first, Advanced panels folded, a 
 
 ## Features
 
-- **Home, Image, Video, Music & Audio, Models, Queue & Logs, Projects, Library, Settings**
+- **Home, Image, Video, Auto Video, Music & Audio, Models, Queue & Logs, Projects, Library, Settings**
+- Auto Video: enter a topic and Lumen writes a script, generates scenes, narration, music and captions, then exports an MP4
 - Image generate / edit / upscale with model, prompt, size, seed, count, and Advanced sampler, LoRA, VAE and low-VRAM options
 - Video generate with Wan 2.2, LTX-Video 2B, FramePack and LTX-2.5 options, plus a timeline strip
 - Music and audio: ACE-Step, Stable Audio, F5-TTS, VoxCPM2, Qwen3-TTS, whisper transcription
@@ -27,6 +28,7 @@ The UI is a dark studio layout: basic settings first, Advanced panels folded, a 
 | Home | [docs/screenshots/home.png](docs/screenshots/home.png) |
 | Image | [docs/screenshots/image.png](docs/screenshots/image.png) |
 | Video | [docs/screenshots/video.png](docs/screenshots/video.png) |
+| Auto Video | [docs/screenshots/autovideo.png](docs/screenshots/autovideo.png) |
 | Music & Audio | [docs/screenshots/music.png](docs/screenshots/music.png) |
 | Models | [docs/screenshots/models.png](docs/screenshots/models.png) |
 | Queue & Logs | [docs/screenshots/queue.png](docs/screenshots/queue.png) |

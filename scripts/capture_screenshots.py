@@ -18,6 +18,7 @@ SCREENS = [
     ("home", "home"),
     ("image", "image"),
     ("video", "video"),
+    ("autovideo", "autovideo"),
     ("music", "music"),
     ("models", "models"),
     ("queue", "queue"),

@@ -192,6 +192,26 @@ def create_app(studio: Studio) -> FastAPI:
     def gen_upscale(body: dict[str, Any]) -> dict[str, Any]:
         return studio.upscale(**body)
 
+    @app.post("/api/autovideo/start")
+    def autovideo_start(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return studio.start_autovideo(**body)
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/autovideo/{job_id}")
+    def autovideo_get(job_id: int) -> dict[str, Any]:
+        return studio.autovideo_state(job_id)
+
+    @app.post("/api/autovideo/{job_id}/approve")
+    def autovideo_approve(job_id: int, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        payload = body or {}
+        return studio.approve_autovideo(job_id, payload.get("plan"))
+
+    @app.post("/api/autovideo/{job_id}/retry")
+    def autovideo_retry(job_id: int) -> dict[str, Any]:
+        return studio.retry_autovideo(job_id)
+
     @app.get("/api/voices")
     def voices() -> dict[str, Any]:
         return {"voices": studio.list_voice_refs()}

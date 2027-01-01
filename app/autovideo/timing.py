@@ -1,0 +1,104 @@
+"""Scene timing math for Topic to Video assembly."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def scene_durations(sections: list[dict[str, Any]], measured: dict[str, float] | None = None) -> list[float]:
+    measured = measured or {}
+    durations = []
+    for index, section in enumerate(sections, 1):
+        sid = str(section.get("id") or f"s{index:02d}")
+        if sid in measured and measured[sid] > 0:
+            durations.append(float(measured[sid]))
+            continue
+        planned = float(section.get("duration") or 0)
+        words = len(str(section.get("text") or "").split())
+        spoken = max(1.5, words / 2.4) if words else 2.0
+        durations.append(max(1.5, planned or spoken))
+    return durations
+
+
+def timeline(sections: list[dict[str, Any]], measured: dict[str, float] | None = None) -> list[dict[str, Any]]:
+    cursor = 0.0
+    rows = []
+    for section, duration in zip(sections, scene_durations(sections, measured)):
+        rows.append({"id": section.get("id"), "start": round(cursor, 3), "duration": round(duration, 3), "end": round(cursor + duration, 3)})
+        cursor += duration
+    return rows
+
+
+def total_duration(sections: list[dict[str, Any]], measured: dict[str, float] | None = None) -> float:
+    return round(sum(scene_durations(sections, measured)), 3)
+
+
+def fit_to_target(durations: list[float], target_seconds: float) -> list[float]:
+    if not durations:
+        return []
+    current = sum(durations)
+    if current <= 0 or target_seconds <= 0:
+        return list(durations)
+    scale = float(target_seconds) / current
+    # Keep narration-led timing unless the cut is wildly off the requested length.
+    if 0.75 <= scale <= 1.35:
+        return [round(value, 3) for value in durations]
+    return [round(max(1.5, value * scale), 3) for value in durations]
+
+
+def srt_timestamp(seconds: float) -> str:
+    millis = int(round(max(0.0, seconds) * 1000))
+    hours, rem = divmod(millis, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    secs, ms = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{ms:03d}"
+
+
+def captions_from_words(words: list[dict[str, Any]], max_chars: int = 42) -> list[dict[str, Any]]:
+    cues: list[dict[str, Any]] = []
+    bucket: list[dict[str, Any]] = []
+
+    def flush() -> None:
+        if not bucket:
+            return
+        cues.append(
+            {
+                "start": float(bucket[0]["start"]),
+                "end": float(bucket[-1]["end"]),
+                "text": " ".join(str(item["word"]).strip() for item in bucket).strip(),
+            }
+        )
+        bucket.clear()
+
+    for item in words:
+        word = str(item.get("word") or "").strip()
+        if not word:
+            continue
+        trial = (" ".join(str(part["word"]) for part in bucket) + " " + word).strip()
+        if bucket and len(trial) > max_chars:
+            flush()
+        bucket.append({"word": word, "start": float(item.get("start") or 0), "end": float(item.get("end") or 0)})
+    flush()
+    return cues
+
+
+def write_srt(cues: list[dict[str, Any]]) -> str:
+    lines = []
+    for index, cue in enumerate(cues, 1):
+        lines.append(str(index))
+        lines.append(f"{srt_timestamp(float(cue['start']))} --> {srt_timestamp(float(cue['end']))}")
+        lines.append(str(cue.get("text") or ""))
+        lines.append("")
+    return "\n".join(lines)
+
+
+def even_word_timings(text: str, duration: float) -> list[dict[str, Any]]:
+    words = [word for word in text.split() if word]
+    if not words:
+        return []
+    step = max(0.05, float(duration) / len(words))
+    out = []
+    for index, word in enumerate(words):
+        start = index * step
+        out.append({"word": word, "start": start, "end": start + step})
+    return out

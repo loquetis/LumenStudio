@@ -187,6 +187,59 @@ class Studio:
         settings.setdefault("model", settings.get("whisper_model") or "whisper-small")
         return self.enqueue("transcribe", "Transcribe", settings, gpu=True)
 
+    def start_autovideo(self, **settings: Any) -> dict[str, Any]:
+        from app.autovideo.pipeline import AutoVideoPipeline
+
+        topic = str(settings.get("topic") or "").strip()
+        if not topic:
+            raise ValueError("Enter a topic or subject.")
+        settings["topic"] = topic
+        settings.setdefault("length_seconds", 30)
+        settings.setdefault("aspect", "16:9")
+        settings.setdefault("fully_automatic", False)
+        settings.setdefault("music", True)
+        settings.setdefault("captions", True)
+        settings.setdefault("voice_engine", "f5-tts")
+        settings.setdefault("video_model", "kenburns")
+        settings.setdefault("image_model", "flux2-klein")
+        project = self.create_project(topic, "autovideo")
+        settings["project_id"] = project["id"]
+        estimate = AutoVideoPipeline(self).estimate_seconds(settings)
+        job_id = self.queue.add(
+            {
+                "kind": "autovideo",
+                "title": f"Auto Video · {topic}",
+                "model": settings.get("video_model") or "kenburns",
+                "settings": settings,
+                "gpu": True,
+                "project_id": project["id"],
+                "estimate_seconds": estimate,
+            }
+        )
+        settings["project_dir"] = str(AutoVideoPipeline(self).project_dir(self.queue.get(job_id)))
+        self.queue._jobs[job_id]["settings"] = settings
+        self.queue._persist(self.queue._jobs[job_id])
+        return self.queue.get(job_id)
+
+    def autovideo_state(self, job_id: int) -> dict[str, Any]:
+        from app.autovideo.pipeline import AutoVideoPipeline
+
+        job = self.queue.get(job_id)
+        pipe = AutoVideoPipeline(self)
+        state = pipe.load_state(job)
+        children = [child for child in self.queue.list_jobs() if child.get("parent_id") == job_id]
+        return {"job": job, "plan": state.get("plan"), "done": state.get("done") or [], "children": children, "project_dir": str(pipe.project_dir(job))}
+
+    def approve_autovideo(self, job_id: int, plan: dict[str, Any] | None = None) -> dict[str, Any]:
+        from app.autovideo.pipeline import AutoVideoPipeline
+
+        return AutoVideoPipeline(self).approve(job_id, plan)
+
+    def retry_autovideo(self, job_id: int) -> dict[str, Any]:
+        from app.autovideo.pipeline import AutoVideoPipeline
+
+        return AutoVideoPipeline(self).retry_failed(job_id)
+
     def upscale(self, **settings: Any) -> dict[str, Any]:
         settings.setdefault("model", "realesrgan-x4plus")
         return self.enqueue("upscale", "Upscale", settings, gpu=True)
@@ -216,6 +269,7 @@ class Studio:
             "voice": "voice",
             "transcribe": "whisper",
             "ffmpeg": "ffmpeg",
+            "autovideo": "comfy",
         }.get(kind, "comfy")
         from app.arbiter import vram_needed_for
 
@@ -233,7 +287,16 @@ class Studio:
         try:
             if queue.cancelled(job_id):
                 return
-            if self.mock:
+            if kind == "autovideo":
+                from app.autovideo.pipeline import AutoVideoPipeline
+
+                if not self.mock and not self._engine_ready(kind):
+                    raise RuntimeError(self._engine_missing_message(kind))
+                outputs = AutoVideoPipeline(self).run(queue, job)
+                live = queue._jobs[job_id]
+                if live.get("status") == "review":
+                    return
+            elif self.mock:
                 outputs = self._run_mock(queue, job)
             else:
                 if not self._engine_ready(kind):
@@ -260,6 +323,8 @@ class Studio:
             return bool(self.settings.get("f5_tts_venv") or self.settings.get("voxcpm2_venv") or self.settings.get("qwen3_tts_venv"))
         if kind == "transcribe":
             return bool(self.settings.get("whisper_venv"))
+        if kind == "autovideo":
+            return self.lmstudio.reachable() and self.comfy.reachable()
         return True
 
     def _engine_missing_message(self, kind: str) -> str:
@@ -270,6 +335,8 @@ class Studio:
             return "No voice engine folder is configured. Set the F5-TTS, VoxCPM2 or Qwen3-TTS path in Settings."
         if kind == "transcribe":
             return "No whisper venv is configured. Set the whisper path in Settings."
+        if kind == "autovideo":
+            return "Topic to Video needs LM Studio and ComfyUI. Start both, then retry."
         return f"Engine for {kind} is not available."
 
     def _run_mock(self, queue: JobQueue, job: dict[str, Any]) -> list[str]:
