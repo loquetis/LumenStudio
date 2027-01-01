@@ -16,9 +16,10 @@ from app.autovideo.assembly import (
     metadata_files,
     mix_command,
     mux_command,
+    pad_audio_command,
 )
 from app.autovideo.script import fallback_plan, generate_plan
-from app.autovideo.timing import captions_from_words, even_word_timings, scene_durations, total_duration, write_srt
+from app.autovideo.timing import captions_for_scenes, fit_to_target, scene_durations, total_duration, write_srt
 from app.media import write_png, write_wav
 
 STAGES = ["script", "scenes", "voice", "music", "captions", "assemble"]
@@ -51,13 +52,23 @@ class AutoVideoPipeline:
     def save_state(self, job: dict[str, Any], state: dict[str, Any]) -> None:
         self.state_path(job).write_text(json.dumps(state, indent=2), encoding="utf-8")
 
-    def estimate_seconds(self, settings: dict[str, Any]) -> float:
-        scenes = int(settings.get("scene_count") or 4)
-        length = float(settings.get("length_seconds") or 30)
+    def step_estimates(self, settings: dict[str, Any]) -> dict[str, float]:
+        scenes = max(1, int(settings.get("scene_count") or 4))
         video_model = str(settings.get("video_model") or "kenburns")
-        per_scene = 20.0 if video_model == "kenburns" else 180.0
-        music = 30.0 if settings.get("music", True) else 0.0
-        return 25.0 + scenes * per_scene + 51.2 + music + 7.3 + max(8.0, length * 0.4)
+        # Measured on CUBE-ALIEN: script 45s, 4 Klein stills 79s, F5 114s, ACE-Step 30s, whisper 6s, ffmpeg 16s.
+        scene_each = 19.75 if video_model == "kenburns" else 180.0
+        voice_each = 28.5
+        return {
+            "script": 45.0,
+            "scenes": scene_each * scenes,
+            "voice": voice_each * scenes,
+            "music": 30.0 if settings.get("music", True) else 0.0,
+            "captions": 6.0 if settings.get("captions", True) else 0.0,
+            "assemble": 16.0,
+        }
+
+    def estimate_seconds(self, settings: dict[str, Any]) -> float:
+        return float(sum(self.step_estimates(settings).values()))
 
     def run(self, queue: Any, job: dict[str, Any]) -> list[str]:
         settings = dict(job.get("settings") or {})
@@ -84,6 +95,7 @@ class AutoVideoPipeline:
                 state["done"].append(stage)
             state.setdefault("assets", {})[stage] = stage_outputs
             self.save_state(job, state)
+            self._register_outputs(job, stage_outputs, stage)
             queue.complete(child_id, stage_outputs)
             if stage == "script" and not automatic and not settings.get("approved"):
                 job["status"] = "review"
@@ -151,7 +163,7 @@ class AutoVideoPipeline:
                     "parent_id": job["id"],
                     "gpu": False,
                     "project_id": job.get("project_id"),
-                    "estimate_seconds": max(4.0, float(job.get("estimate_seconds") or 30) / len(STAGES)),
+                    "estimate_seconds": max(1.0, self.step_estimates(job.get("settings") or {}).get(stage, 8.0)),
                 }
             )
         return children
@@ -163,8 +175,30 @@ class AutoVideoPipeline:
         child["status"] = "running"
         child["started_at"] = queue.clock.time()
         child["progress"] = 0.05
+        child["elapsed_seconds"] = 0.0
+        from app.timers import JobTimer
+
+        timer = JobTimer(job_id=str(child_id), clock=queue.clock)
+        timer.start()
+        queue._timers[child_id] = timer
         queue._persist(child)
         self.studio.logs.emit(f"child step {stage} started", source="app", job_id=child_id)
+
+    def _register_outputs(self, job: dict[str, Any], paths: list[str], stage: str) -> None:
+        plan = self.load_state(job).get("plan") or {}
+        label = str(plan.get("title") or (job.get("settings") or {}).get("topic") or "Auto Video")
+        for path in paths:
+            existing = self.studio.db.query_one("SELECT id FROM assets WHERE path = ?", (path,))
+            if existing:
+                continue
+            record = dict(job)
+            record["kind"] = "autovideo"
+            record["model"] = "Auto Video"
+            settings = dict(job.get("settings") or {})
+            settings["prompt"] = label
+            settings["stage"] = stage
+            record["settings"] = settings
+            self.studio._record_asset(record, path)
 
     def _stage_outputs_exist(self, job: dict[str, Any], state: dict[str, Any], stage: str) -> bool:
         root = self.project_dir(job)
@@ -344,10 +378,14 @@ class AutoVideoPipeline:
                 text = Path(transcript[0]).read_text(encoding="utf-8").strip() or text
             except Exception as exc:
                 self.studio.logs.emit(f"whisper captions fell back to the script: {exc}", source="whisper", job_id=job["id"])
-        words = even_word_timings(text, duration)
+        target = float(settings.get("length_seconds") or duration or 30)
+        spoken = scene_durations(plan["sections"], state.get("measured"))
+        fitted = fit_to_target(spoken, target)
+        state["fitted"] = fitted
+        cues = captions_for_scenes(plan["sections"], fitted)
         srt = root / "captions.srt"
-        srt.write_text(write_srt(captions_from_words(words)), encoding="utf-8")
-        (root / "words.json").write_text(json.dumps(words, indent=2), encoding="utf-8")
+        srt.write_text(write_srt(cues), encoding="utf-8")
+        (root / "words.json").write_text(json.dumps({"transcript": text, "cues": cues}, indent=2), encoding="utf-8")
         return [str(srt)]
 
     def _stage_assemble(self, queue: Any, job: dict[str, Any], state: dict[str, Any]) -> list[str]:
@@ -355,7 +393,10 @@ class AutoVideoPipeline:
         root = self.project_dir(job)
         plan = state["plan"]
         width, height = frame_size(str(settings.get("aspect") or "16:9"), str(settings.get("resolution") or "720p"))
-        durations = scene_durations(plan["sections"], state.get("measured"))
+        target = float(settings.get("length_seconds") or 30)
+        spoken = scene_durations(plan["sections"], state.get("measured"))
+        durations = state.get("fitted") or fit_to_target(spoken, target)
+        state["fitted"] = durations
         shots = root / "shots"
         shots.mkdir(parents=True, exist_ok=True)
         shot_paths = []
@@ -383,13 +424,27 @@ class AutoVideoPipeline:
                 true_peak=float(self.studio.settings.get("true_peak_dbtp") or -1),
             )
         )
+        fitted_total = round(sum(durations), 3)
+        padded = root / "final_audio_padded.wav"
+        self.studio.ffmpeg.run(pad_audio_command(mixed, padded, fitted_total))
         final = root / "video.mp4"
         captions = root / "captions.srt"
         burn = captions if settings.get("captions", True) and captions.is_file() else None
         try:
-            self.studio.ffmpeg.run(mux_command(silent, mixed, final, burn))
+            self.studio.ffmpeg.run(
+                mux_command(
+                    silent,
+                    padded,
+                    final,
+                    burn,
+                    height=height,
+                    caption_size=int(settings.get("caption_size") or 0) or None,
+                    caption_box=bool(settings.get("caption_box")),
+                    duration=fitted_total,
+                )
+            )
         except Exception:
-            self.studio.ffmpeg.run(mux_command(silent, mixed, final, None))
+            self.studio.ffmpeg.run(mux_command(silent, padded, final, None, duration=fitted_total))
         thumb = root / "thumb.png"
         first = root / "scenes" / f"{plan['sections'][0]['id']}.png"
         if first.is_file():

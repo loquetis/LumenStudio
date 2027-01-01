@@ -70,10 +70,15 @@ class VenvRunner:
         lines: list[str] = []
         assert proc.stdout is not None
         try:
-            for line in proc.stdout:
-                lines.append(line)
+            from app.proc import iter_process_lines, normalize_progress_line
+
+            for line in iter_process_lines(proc.stdout):
+                cleaned = normalize_progress_line(line)
+                if not cleaned:
+                    continue
+                lines.append(cleaned + "\n")
                 if on_line:
-                    on_line(line.rstrip("\n"))
+                    on_line(cleaned)
             proc.wait(timeout=self.timeout)
         except subprocess.TimeoutExpired as exc:
             proc.kill()

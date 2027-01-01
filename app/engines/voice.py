@@ -82,7 +82,7 @@ def build_clone_command(engine_dir: Path, ref_wav: Path, ref_txt: Path, script: 
 def run_clone(engine_dir: Path, cmd: list[str], on_line=None, timeout: float = 600.0) -> None:
     import subprocess
 
-    from app.proc import popen
+    from app.proc import iter_process_lines, normalize_progress_line, popen
 
     proc = popen(
         cmd,
@@ -90,14 +90,19 @@ def run_clone(engine_dir: Path, cmd: list[str], on_line=None, timeout: float = 6
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env=dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONIOENCODING="utf-8"),
     )
     lines: list[str] = []
     assert proc.stdout is not None
-    for line in proc.stdout:
-        lines.append(line)
+    for line in iter_process_lines(proc.stdout):
+        cleaned = normalize_progress_line(line)
+        if not cleaned:
+            continue
+        lines.append(cleaned + "\n")
         if on_line:
-            on_line(line.rstrip("\n"))
+            on_line(cleaned)
     try:
         proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired as exc:

@@ -78,13 +78,47 @@ def mix_command(narration: Path, music: Path | None, dest: Path, lufs: float = -
     ]
 
 
-def mux_command(video: Path, audio: Path, dest: Path, captions: Path | None = None) -> list[str]:
+def caption_force_style(
+    height: int = 720,
+    font_size: int | None = None,
+    box: bool = False,
+) -> str:
+    size = int(font_size or max(18, round(height / 16)))
+    margin = max(28, round(height * 0.08))
+    border = 4 if box else 3
+    style = (
+        f"FontName=Segoe UI,Bold=1,FontSize={size},PrimaryColour=&H00FFFFFF,"
+        f"OutlineColour=&H00000000,BackColour=&H80000000,BorderStyle={3 if box else 1},"
+        f"Outline={border},Shadow=2,Alignment=2,MarginV={margin},MarginL=48,MarginR=48"
+    )
+    return style
+
+
+def pad_audio_command(src: Path, dest: Path, duration: float) -> list[str]:
+    return ["-i", str(src), "-af", f"apad=whole_dur={float(duration):.3f}", "-t", f"{float(duration):.3f}", str(dest)]
+
+
+def mux_command(
+    video: Path,
+    audio: Path,
+    dest: Path,
+    captions: Path | None = None,
+    height: int = 720,
+    caption_size: int | None = None,
+    caption_box: bool = False,
+    duration: float | None = None,
+) -> list[str]:
     args = ["-i", str(video), "-i", str(audio)]
     if captions is not None:
-        # Burn captions when the subtitles filter is available; caller can fall back to a sidecar.
         escaped = captions.as_posix().replace(":", "\\:").replace("'", r"\'")
-        args += ["-vf", f"subtitles='{escaped}'"]
-    args += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(dest)]
+        style = caption_force_style(height, caption_size, caption_box).replace("'", r"\'")
+        args += ["-vf", f"subtitles='{escaped}':force_style='{style}'"]
+    args += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+    if duration:
+        args += ["-t", f"{float(duration):.3f}"]
+    else:
+        args += ["-shortest"]
+    args.append(str(dest))
     return args
 
 

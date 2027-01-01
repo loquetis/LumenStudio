@@ -7,7 +7,7 @@ pytestmark = pytest.mark.e2e
 
 def test_home_and_navigation(page):
     assert page.locator("text=Lumen Studio").first.is_visible()
-    assert page.locator("#app-version").inner_text() == "1.0.4"
+    assert page.locator("#app-version").inner_text() == "1.0.5"
     page.locator('.nav[data-screen="autovideo"]').click()
     assert page.locator("h1", has_text="Auto Video").is_visible()
     page.locator('.nav[data-screen="image"]').click()

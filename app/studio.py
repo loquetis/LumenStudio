@@ -592,8 +592,12 @@ class Studio:
 
         proc = popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         assert proc.stdout is not None
-        for line in proc.stdout:
-            self.logs.ingest_raw(line, default_source="whisper", job_id=job["id"])
+        from app.proc import iter_process_lines, normalize_progress_line
+
+        for line in iter_process_lines(proc.stdout):
+            cleaned = normalize_progress_line(line)
+            if cleaned:
+                self.logs.ingest_raw(cleaned, default_source="whisper", job_id=job["id"])
             progress = parse_progress(line)
             if progress is not None:
                 queue.update_progress(job["id"], progress)
@@ -680,8 +684,16 @@ class Studio:
             ]
         from app.viewer import media_kind
 
+        projects = {row["id"]: row["name"] for row in self.db.query("SELECT id, name FROM projects")}
         for row in rows:
             row["media_kind"] = media_kind(row.get("path") or "", str(row.get("kind") or "file"))
+            kind = str(row.get("kind") or "")
+            model = str(row.get("model") or "")
+            if kind.startswith("autovideo") or model in {"kenburns", "Auto Video"}:
+                row["label"] = projects.get(row.get("project_id")) or row.get("prompt") or "Auto Video"
+                row["model"] = "Auto Video"
+            else:
+                row["label"] = row.get("prompt") or Path(row.get("path") or "").name
         return rows
 
     def registered_asset_paths(self) -> set[str]:

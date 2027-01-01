@@ -11,13 +11,18 @@ PLAN = {
     "title": "Red cubes in rain",
     "description": "A short film about red cubes.",
     "tags": ["cubes", "rain", "lumen"],
-    "narration": "A red cube waits in the rain. Then the cube begins to glow.",
+    "narration": (
+        "A red cube waits in the rain beside the quiet street. "
+        "Water beads on its painted faces and the pavement shines. "
+        "Then the cube begins to glow with a warm steady light. "
+        "The glow spreads across the wet stones until the whole corner feels awake."
+    ),
     "music_prompt": "soft piano and rain",
     "sections": [
         {
             "id": "s01",
             "heading": "Rain",
-            "text": "A red cube waits in the rain.",
+            "text": "A red cube waits in the rain beside the quiet street. Water beads on its painted faces and the pavement shines.",
             "visual_prompt": "a red cube on wet pavement, cinematic light",
             "duration": 2.0,
             "on_screen_text": "Rain",
@@ -27,7 +32,7 @@ PLAN = {
         {
             "id": "s02",
             "heading": "Glow",
-            "text": "Then the cube begins to glow.",
+            "text": "Then the cube begins to glow with a warm steady light. The glow spreads across the wet stones until the whole corner feels awake.",
             "visual_prompt": "the same red cube glowing softly",
             "duration": 2.0,
             "on_screen_text": "Glow",

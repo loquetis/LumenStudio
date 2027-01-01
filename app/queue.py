@@ -307,6 +307,8 @@ class JobQueue:
                     timer.stop_stage("generate")
                 timer.stop()
                 job["elapsed_seconds"] = timer.elapsed()
+            elif job.get("started_at"):
+                job["elapsed_seconds"] = max(0.0, self.clock.time() - float(job["started_at"]))
             job["status"] = "done"
             job["progress"] = 1.0
             job["remaining_seconds"] = 0.0

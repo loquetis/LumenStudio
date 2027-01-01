@@ -24,7 +24,7 @@ def build_script_prompt(params: dict[str, Any]) -> str:
     topic = str(params.get("topic") or "").strip()
     length = float(params.get("length_seconds") or 30)
     scenes = target_scene_count(length, params.get("scene_count"))
-    words = max(35, int(length * 2.4))
+    words = target_word_count(length)
     style = params.get("style") or params.get("tone") or "clear and cinematic"
     music = "on" if params.get("music", True) else "off"
     return (
@@ -38,8 +38,34 @@ def build_script_prompt(params: dict[str, Any]) -> str:
         "{id, heading, text, visual_prompt, duration, on_screen_text, motion_prompt, shot_type}).\n"
         "duration is seconds for that scene. on_screen_text is a short caption or title card line. "
         "shot_type is 'clip' or 'still'. Keep narration clear and natural. "
+        f"The narration must contain at least {int(words * 0.9)} words and about {words} words. "
+        "Each section text must be one or more complete sentences that start with a capital letter "
+        "and end with . ! or ?. Do not split a sentence across sections and do not start a section "
+        "with a leftover fragment from the previous scene. "
         "Start outputting the JSON immediately."
     )
+
+
+def target_word_count(length_seconds: float) -> int:
+    return max(35, int(float(length_seconds) * 2.4))
+
+
+def narration_words(plan: dict[str, Any]) -> int:
+    text = str(plan.get("narration") or "")
+    if not text:
+        text = " ".join(str(section.get("text") or "") for section in plan.get("sections") or [])
+    return len([word for word in text.split() if word])
+
+
+def sentence_problem(text: str) -> str | None:
+    cleaned = " ".join((text or "").split()).strip()
+    if not cleaned:
+        return "empty narration"
+    if cleaned[0].islower():
+        return "starts with a fragment"
+    if cleaned[-1] not in ".!?":
+        return "does not end with a complete sentence"
+    return None
 
 
 def _strip_reasoning(text: str) -> str:
@@ -150,6 +176,9 @@ def validate_plan(plan: dict[str, Any], params: dict[str, Any] | None = None) ->
         visual = str(raw.get("visual_prompt") or raw.get("prompt") or "").strip()
         if not text or not visual:
             raise ScriptError(f"Section {index} needs narration text and a visual prompt.")
+        problem = sentence_problem(text)
+        if problem:
+            raise ScriptError(f"Section {index} narration {problem}.")
         duration = raw.get("duration")
         try:
             seconds = float(duration) if duration not in (None, "") else max(2.0, len(text.split()) / 2.4)
@@ -195,10 +224,21 @@ def generate_plan(
     last_error: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
-            raw = complete(prompt if attempt == 1 else prompt + "\nReturn only valid JSON. The previous reply could not be parsed.")
-            return validate_plan(parse_llm_json(raw), params)
+            raw = complete(prompt)
+            plan = validate_plan(parse_llm_json(raw), params)
+            needed = target_word_count(float(params.get("length_seconds") or 30))
+            if narration_words(plan) < int(needed * 0.9):
+                raise ScriptError(
+                    f"Narration has {narration_words(plan)} words; need about {needed} for the requested length."
+                )
+            return plan
         except Exception as exc:
             last_error = exc
+            prompt = (
+                build_script_prompt(params)
+                + f"\nThe previous reply was unusable ({exc}). Rewrite the full JSON. "
+                "Use complete sentences in every scene and meet the word count."
+            )
     raise ScriptError(f"LLM script failed after {retries} attempts: {last_error}")
 
 
@@ -213,7 +253,7 @@ def fallback_plan(params: dict[str, Any]) -> dict[str, Any]:
             {
                 "id": f"s{index:02d}",
                 "heading": f"{topic} · {index}",
-                "text": f"{topic}. Scene {index} of {count}.",
+                "text": f"{topic[:1].upper() + topic[1:]} continues in scene {index} of {count}.",
                 "visual_prompt": f"{params.get('style') or 'cinematic'} shot illustrating {topic}, scene {index}",
                 "duration": each,
                 "on_screen_text": topic,

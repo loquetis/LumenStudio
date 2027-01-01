@@ -75,7 +75,19 @@ function viewAttrs(asset, listName) {
 
 function thumbTag(asset) {
   const path = asset.path || asset;
-  return `<img class="thumb" src="${thumbUrl(path)}" alt="" />`;
+  const kind = assetKind(typeof asset === "string" ? { path: asset } : asset);
+  if (kind === "image" || kind === "video" || kind === "audio") {
+    return `<img class="thumb" src="${thumbUrl(path)}" alt="" />`;
+  }
+  const label = String(path).toLowerCase().endsWith(".json") ? "JSON" : "TXT";
+  return `<div class="thumb file-icon">${label}</div>`;
+}
+
+function assetLabel(asset) {
+  if (asset?.label) return asset.label;
+  const model = String(asset?.model || "");
+  if (model === "kenburns" || String(asset?.kind || "").startsWith("autovideo")) return asset.prompt || "Auto Video";
+  return asset?.prompt || asset?.path || "";
 }
 
 function greeting() {
@@ -244,6 +256,8 @@ function autovideoScreen() {
           ${field("Resolution", `<select id="av-res"><option>720p</option><option>1080p</option></select>`)}
           ${field("LLM model", `<input id="av-llm" type="text" value="gemma-4-e4b" />`)}
           ${field("Seed", `<input id="av-seed" type="number" value="42" />`)}
+          ${field("Caption size", `<input id="av-caption-size" type="number" value="0" placeholder="auto from resolution" />`)}
+          <label><input id="av-caption-box" type="checkbox" /> Caption background box</label>
         </details>
         <div class="row" style="margin-top:12px">
           <button class="primary" id="btn-autovideo">Create video</button>
@@ -251,7 +265,7 @@ function autovideoScreen() {
         </div>
       </div>
       <div>
-        <div class="preview" ${state.autoVideo ? viewAttrs({ path: state.autoVideo }, "autovideo") : ""}>${state.autoVideo ? `<img class="thumb" src="${thumbUrl(state.autoVideo)}" alt="Auto Video preview" />` : `<span class="muted">Finished video appears here</span>`}</div>
+        <div class="preview" id="av-preview" ${state.autoVideo ? viewAttrs({ path: state.autoVideo }, "autovideo") : ""}>${autoVideoPreview()}</div>
         <div id="av-review" style="margin-top:12px">${scenes || `<p class="muted">The editable script review appears here after the LLM writes the plan.</p>`}</div>
       </div>
     </div>
@@ -508,7 +522,7 @@ function libraryScreen() {
     <input id="lib-search" type="search" placeholder="Search prompt, model, path" />
     <div class="grid-3" style="margin-top:12px">${(state.assets || []).map((a) => `
       <div class="card panel" ${viewAttrs(a, "library")}><div class="muted">${assetKind(a)} · ${a.model || ""}</div>
-      <div>${a.prompt || a.path}</div>
+      <div>${assetLabel(a)}</div>
       ${thumbTag(a)}
       <button class="ghost" data-reuse="${a.id}">Reuse settings</button></div>`).join("")}</div>`;
 }
@@ -531,6 +545,12 @@ function render() {
   main.innerHTML = (map[state.screen] || renderHome)();
   bindScreen();
   updateEstimates();
+  if (state.screen === "autovideo") syncAutoVideoScreen().then(() => {
+    if (state.screen === "autovideo") {
+      const preview = $("#av-preview");
+      if (preview) preview.innerHTML = autoVideoPreview();
+    }
+  });
 }
 
 function bindScreen() {
@@ -662,7 +682,38 @@ function autoVideoSettings() {
     resolution: $("#av-res")?.value,
     llm_model: $("#av-llm")?.value,
     seed: Number($("#av-seed")?.value || 42),
+    caption_size: Number($("#av-caption-size")?.value || 0),
+    caption_box: $("#av-caption-box")?.checked,
   };
+}
+
+function latestAutoVideoJob() {
+  const jobs = (state.jobs || []).filter((job) => job.kind === "autovideo" && !job.parent_id);
+  return jobs.length ? jobs[jobs.length - 1] : null;
+}
+
+function autoVideoPreview() {
+  const job = latestAutoVideoJob();
+  if (state.autoVideo) return `<img class="thumb" src="${thumbUrl(state.autoVideo)}" alt="Auto Video preview" />`;
+  if (job && ["running", "queued", "review"].includes(job.status)) {
+    const pct = Math.round((job.progress || 0) * 100);
+    return `<span class="muted">${job.title}<br>${job.stage_message || job.status} · ${pct}% · ${hms(job.elapsed_seconds)} elapsed</span>`;
+  }
+  return `<span class="muted">Finished video appears here</span>`;
+}
+
+async function syncAutoVideoScreen() {
+  const job = latestAutoVideoJob();
+  if (!job) return;
+  state.autoJob = job.id;
+  try {
+    const data = await api(`/api/autovideo/${job.id}`);
+    if (data.plan) state.autoPlan = data.plan;
+    const video = (data.job.output_paths || []).find((path) => String(path).endsWith(".mp4"));
+    if (video) state.autoVideo = video;
+  } catch (err) {
+    console.warn(err);
+  }
 }
 
 async function startAutoVideo() {
@@ -1074,6 +1125,12 @@ function connectEvents() {
       updateStatus(data.queue);
       updateGpu(data.gpu);
       $("#queue-badge").textContent = String((data.queue.queued_count || 0) + (data.queue.running ? 1 : 0));
+      if (state.screen === "autovideo") {
+        syncAutoVideoScreen().then(() => {
+          const preview = $("#av-preview");
+          if (preview) preview.innerHTML = autoVideoPreview();
+        });
+      }
       if (state.screen === "queue" || state.screen === "logs") {
         await refreshLogs();
         if (state.screen === "queue") render();

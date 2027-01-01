@@ -33,17 +33,23 @@ def total_duration(sections: list[dict[str, Any]], measured: dict[str, float] | 
     return round(sum(scene_durations(sections, measured)), 3)
 
 
-def fit_to_target(durations: list[float], target_seconds: float) -> list[float]:
+def fit_to_target(durations: list[float], target_seconds: float, tolerance: float = 0.10) -> list[float]:
+    """Extend scene holds, or trim them, so the cut lands within ±10% of the request."""
     if not durations:
         return []
     current = sum(durations)
-    if current <= 0 or target_seconds <= 0:
-        return list(durations)
-    scale = float(target_seconds) / current
-    # Keep narration-led timing unless the cut is wildly off the requested length.
-    if 0.75 <= scale <= 1.35:
-        return [round(value, 3) for value in durations]
-    return [round(max(1.5, value * scale), 3) for value in durations]
+    target = float(target_seconds or 0)
+    if current <= 0 or target <= 0:
+        return [round(float(value), 3) for value in durations]
+    low = target * (1.0 - tolerance)
+    high = target * (1.0 + tolerance)
+    if low <= current <= high:
+        return [round(float(value), 3) for value in durations]
+    scale = target / current
+    fitted = [max(1.5, float(value) * scale) for value in durations]
+    drift = target - sum(fitted)
+    fitted[-1] = max(1.5, fitted[-1] + drift)
+    return [round(value, 3) for value in fitted]
 
 
 def srt_timestamp(seconds: float) -> str:
@@ -90,6 +96,29 @@ def write_srt(cues: list[dict[str, Any]]) -> str:
         lines.append(str(cue.get("text") or ""))
         lines.append("")
     return "\n".join(lines)
+
+
+def captions_for_scenes(
+    sections: list[dict[str, Any]],
+    durations: list[float],
+    max_chars: int = 42,
+) -> list[dict[str, Any]]:
+    """Build caption cues that stay inside one scene."""
+    cues: list[dict[str, Any]] = []
+    cursor = 0.0
+    for section, duration in zip(sections, durations):
+        words = even_word_timings(str(section.get("text") or ""), float(duration))
+        for cue in captions_from_words(words, max_chars=max_chars):
+            cues.append(
+                {
+                    "start": round(cursor + float(cue["start"]), 3),
+                    "end": round(min(cursor + float(duration), cursor + float(cue["end"])), 3),
+                    "text": cue["text"],
+                    "scene": section.get("id"),
+                }
+            )
+        cursor += float(duration)
+    return cues
 
 
 def even_word_timings(text: str, duration: float) -> list[dict[str, Any]]:
