@@ -56,7 +56,7 @@ public partial class App : Application
                 Shutdown(1);
                 return;
             }
-            MessageBox.Show(ex.Message, "Lumen Studio", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(ex.Message, "Lumen Studio", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
     }
 

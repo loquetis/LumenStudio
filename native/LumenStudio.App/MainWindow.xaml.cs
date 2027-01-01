@@ -587,11 +587,13 @@ public partial class MainWindow : FluentWindow
             await ReloadScreenAsync();
         }, primary: true));
         foreach (var project in Vm.Projects)
+        {
             var projectCard = SurfaceCard();
             projectCard.Margin = new Thickness(0, 0, 0, 8);
             projectCard.Padding = new Thickness(12);
             projectCard.Content = new System.Windows.Controls.TextBlock { Text = $"{project.Name}   {project.Kind}   {project.AssetCount} assets", Foreground = TextBrush };
             panel.Children.Add(projectCard);
+        }
         return panel;
     }
 
