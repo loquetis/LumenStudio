@@ -1,0 +1,38 @@
+[project]
+name = "lumen-studio"
+version = "1.0.5"
+description = "Lumen Studio: local AI image, video and music generation and editing"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "gpu: GPU smoke tests, need --run-gpu",
+  "e2e: Playwright UI tests",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/__main__.py", "app/main.py", "app/tools/transcribe.py"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+exclude = [".venv", "dist", "build"]
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/conftest.py" = ["E402"]
