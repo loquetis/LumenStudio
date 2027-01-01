@@ -36,6 +36,7 @@ public partial class MainWindow : FluentWindow
         _timer.Tick += async (_, _) => await RefreshLiveAsync();
         Loaded += (_, _) =>
         {
+            PaintNavButtons(this);
             ShowScreen("Home");
             _timer.Start();
         };
@@ -1149,8 +1150,9 @@ public partial class MainWindow : FluentWindow
         {
             Margin = new Thickness(0, 0, 8, 8),
             MinWidth = 180,
-            Foreground = new SolidColorBrush(Color.FromRgb(232, 238, 247)),
+            Foreground = TextBrush,
             Background = new SolidColorBrush(Color.FromRgb(18, 24, 33)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(44, 56, 74)),
         };
         foreach (var item in items) box.Items.Add(item);
         box.SelectedItem = items.Contains(selected) ? selected : items.FirstOrDefault();
@@ -1184,6 +1186,21 @@ public partial class MainWindow : FluentWindow
     private static readonly SolidColorBrush TextBrush = new(Color.FromRgb(232, 238, 247));
     private static readonly SolidColorBrush FieldBrush = new(Color.FromRgb(23, 29, 39));
     private static readonly SolidColorBrush ButtonBrush = new(Color.FromRgb(36, 48, 68));
+
+    private static void PaintNavButtons(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Wpf.Ui.Controls.Button button && button.Tag is string)
+            {
+                button.Foreground = TextBrush;
+                button.Background = ButtonBrush;
+            }
+            PaintNavButtons(child);
+        }
+    }
 
     private static Wpf.Ui.Controls.Button PaintButton(Wpf.Ui.Controls.Button button)
     {
