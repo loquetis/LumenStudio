@@ -890,7 +890,7 @@ public partial class MainWindow : FluentWindow
             if (selectable)
             {
                 if (!_selectedAssets.Add(asset.Id)) _selectedAssets.Remove(asset.Id);
-                ScreenHost.Content = LibraryScreen();
+                card.BorderBrush = _selectedAssets.Contains(asset.Id) ? new SolidColorBrush(Color.FromRgb(124, 196, 255)) : Brushes.Transparent;
             }
             else OpenViewer(asset);
         };
