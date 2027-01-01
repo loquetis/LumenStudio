@@ -6,10 +6,12 @@ $Name = "LumenStudio-$Version-win-x64"
 Write-Host "Building $Name"
 
 python -m PyInstaller --noconfirm --clean packaging/lumen_engine.spec
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 $Publish = Join-Path $Root "dist\wpf"
 if (Test-Path $Publish) { Remove-Item $Publish -Recurse -Force }
 dotnet publish native/LumenStudio.App/LumenStudio.App.csproj -c Release -r win-x64 --self-contained true -o $Publish
+if ($LASTEXITCODE -ne 0) { throw "WPF publish failed" }
 
 $Out = Join-Path $Root "dist\$Name"
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }

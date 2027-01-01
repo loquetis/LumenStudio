@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LumenStudio.Core;
-using Microsoft.Toolkit.Uwp.Notifications;
+using CommunityToolkit.WinUI.Notifications;
 using Microsoft.Win32;
 
 namespace LumenStudio.App;
@@ -206,7 +206,7 @@ public partial class MainWindow : Window
         var seed = Field("Seed", "-1");
         var count = Field("Count", "1");
         var steps = Field("Steps", "4");
-        var generate = new Button { Content = "Generate", Style = (Style)FindResource("PrimaryButton"), AutomationProperties = { } };
+        var generate = new Button { Content = "Generate", Style = (Style)FindResource("PrimaryButton") };
         generate.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "GenerateImage");
         generate.Click += async (_, _) =>
         {
@@ -507,7 +507,7 @@ public partial class MainWindow : Window
             var row = new DockPanel();
             if (key.Contains("root") || key.Contains("dir") || key.Contains("venv") || key.Contains("path") || key.Contains("paths"))
             {
-                var browse = new Button { Content = "Browse", DockPanel = Dock.Right };
+                var browse = new Button { Content = "Browse" };
                 browse.Click += (_, _) =>
                 {
                     var picked = key.Contains("path") && !key.Contains("dir") && !key.Contains("root") && !key.Contains("venv") && !key.Contains("paths")
