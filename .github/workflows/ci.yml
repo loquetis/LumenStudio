@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Show .NET SDK
+        run: dotnet --version
       - name: Install ffmpeg and Inno Setup
         run: |
           choco install ffmpeg innosetup -y
