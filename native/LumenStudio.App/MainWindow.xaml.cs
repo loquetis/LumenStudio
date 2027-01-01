@@ -536,15 +536,7 @@ public partial class MainWindow : FluentWindow
             if (picked != null) { Vm.WhisperPath = picked; audioPath.Text = picked; }
             return Task.CompletedTask;
         });
-        var fromLibrary = ActionButton("Pick from Library", () =>
-        {
-            var audio = _assets.FirstOrDefault(a => Formatters.MediaKind(a) == "audio");
-            if (audio != null) { Vm.WhisperPath = audio.Path; audioPath.Text = audio.Path; }
-            transcribeButton!.IsEnabled = File.Exists(Vm.WhisperPath);
-            return Task.CompletedTask;
-        });
-        Wpf.Ui.Controls.Button? transcribeButton = null;
-        transcribeButton = ActionButton("Transcribe", async () =>
+        var transcribeButton = ActionButton("Transcribe", async () =>
         {
             Vm.WhisperPath = audioPath.Text;
             if (!File.Exists(Vm.WhisperPath)) return;
@@ -553,6 +545,13 @@ public partial class MainWindow : FluentWindow
         transcribeButton.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "TranscribeButton");
         transcribeButton.IsEnabled = File.Exists(Vm.WhisperPath);
         audioPath.TextChanged += (_, _) => transcribeButton.IsEnabled = File.Exists(audioPath.Text);
+        var fromLibrary = ActionButton("Pick from Library", () =>
+        {
+            var audio = _assets.FirstOrDefault(a => Formatters.MediaKind(a) == "audio");
+            if (audio != null) { Vm.WhisperPath = audio.Path; audioPath.Text = audio.Path; }
+            transcribeButton.IsEnabled = File.Exists(Vm.WhisperPath);
+            return Task.CompletedTask;
+        });
         panel.Children.Add(Row(audioPath, browse, fromLibrary));
         panel.Children.Add(transcribeButton);
         return panel;
