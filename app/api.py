@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -17,6 +17,10 @@ from app.version import APP_NAME, __version__
 
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+class UTF8JSONResponse(JSONResponse):
+    media_type = "application/json; charset=utf-8"
 
 
 class SettingsPatch(BaseModel):
@@ -28,7 +32,7 @@ class GenerateBody(BaseModel):
 
 
 def create_app(studio: Studio) -> FastAPI:
-    app = FastAPI(title=APP_NAME, version=__version__)
+    app = FastAPI(title=APP_NAME, version=__version__, default_response_class=UTF8JSONResponse)
     app.state.studio = studio
     listeners: list[asyncio.Queue] = []
 
@@ -256,25 +260,25 @@ def create_app(studio: Studio) -> FastAPI:
 
         async def gen():
             try:
-                yield f"data: {json.dumps({'type': 'hello', 'version': __version__})}\n\n"
+                yield f"data: {json.dumps({'type': 'hello', 'version': __version__}, ensure_ascii=False)}\n\n"
                 while True:
                     if await request.is_disconnected():
                         break
                     try:
                         payload = await asyncio.wait_for(queue.get(), timeout=1.0)
-                        yield f"data: {json.dumps(payload)}\n\n"
+                        yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
                     except asyncio.TimeoutError:
                         snap = {
                             "type": "tick",
                             "queue": studio.queue.snapshot(),
                             "gpu": studio.gpu_stats(),
                         }
-                        yield f"data: {json.dumps(snap)}\n\n"
+                        yield f"data: {json.dumps(snap, ensure_ascii=False)}\n\n"
             finally:
                 if queue in listeners:
                     listeners.remove(queue)
 
-        return StreamingResponse(gen(), media_type="text/event-stream")
+        return StreamingResponse(gen(), media_type="text/event-stream; charset=utf-8")
 
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")

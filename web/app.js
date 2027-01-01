@@ -261,7 +261,8 @@ function musicForm() {
           <option value="current">Newer voice reference (Dec 2)</option>
           <option value="previous">Original voice (Nov 27)</option>
         </select>`)}
-        ${field("Loudness LUFS", `<input id="mus-lufs" type="number" value="-14" />`)}
+        ${field("Loudness LUFS", `<input id="mus-lufs" type="number" value="${state.settings.loudness_lufs ?? -14}" />`)}
+        <label><input id="mus-normalize" type="checkbox" ${state.settings.normalize_audio !== false ? "checked" : ""} /> Normalize loudness to -14 LUFS, true peak -1 dBTP</label>
       </details>
       <div class="row">
         <button class="primary" id="btn-make-music">Make music</button>
@@ -328,8 +329,8 @@ function queueScreen() {
   const items = jobs.map((j) => {
     if (j.status === "running" || j.status === "paused") {
       return `<div class="card panel"><strong>${j.title}</strong>
-        <div class="mono">${Math.round((j.progress || 0) * 100)}% · ${hms(j.elapsed_seconds)} / ~${hms(j.estimate_seconds)} · ~${hms(j.remaining_seconds)} left</div>
-        <div class="bar"><div style="width:${Math.round((j.progress || 0) * 100)}%"></div></div>
+        <div class="mono">${jobProgressLabel(j)} · ${hms(j.elapsed_seconds)} / ~${hms(j.estimate_seconds)} · ${jobEtaLabel(j)}</div>
+        <div class="bar ${j.stage === "finishing" ? "indeterminate" : ""}"><div style="width:${j.stage === "finishing" ? "100" : Math.round((j.progress || 0) * 100)}%"></div></div>
         <button class="ghost" data-cancel="${j.id}">Cancel</button></div>`;
     }
     if (j.status === "queued") {
@@ -392,6 +393,7 @@ function settingsScreen() {
       <label><input id="set-mock" type="checkbox" ${s.mock_engines ? "checked" : ""} /> Mock engines (no GPU)</label>
       <label><input id="set-lowvram" type="checkbox" ${s.low_vram ? "checked" : ""} /> Low-VRAM mode</label>
       <label><input id="set-warm" type="checkbox" ${s.keep_warm ? "checked" : ""} /> Keep models warm between jobs</label>
+      <label><input id="set-normalize" type="checkbox" ${s.normalize_audio !== false ? "checked" : ""} /> Normalize music and voice to -14 LUFS, true peak -1 dBTP</label>
       <div class="row" style="margin-top:12px">
         <button class="primary" id="btn-save-settings">Save settings</button>
         <button class="ghost" id="btn-start-comfy">Start ComfyUI</button>
@@ -565,6 +567,7 @@ async function makeMusic() {
     description: $("#mus-desc")?.value,
     lyrics: $("#mus-lyrics")?.value,
     prompt: $("#mus-desc")?.value,
+    normalize_audio: $("#mus-normalize") ? $("#mus-normalize").checked : state.settings.normalize_audio !== false,
   };
   if (["f5-tts", "voxcpm2", "qwen3-tts"].includes(model) || state.musicTab === "voice") {
     await api("/api/generate/voice", { method: "POST", body: JSON.stringify({ ...payload, engine: model, text: payload.lyrics }) });
@@ -689,6 +692,7 @@ async function saveSettings() {
   values.mock_engines = $("#set-mock")?.checked;
   values.low_vram = $("#set-lowvram")?.checked;
   values.keep_warm = $("#set-warm")?.checked;
+  values.normalize_audio = $("#set-normalize")?.checked;
   state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ values }) });
   applyTheme(values.theme);
 }
@@ -741,22 +745,36 @@ async function refreshLogs() {
   state.logs = data.lines || [];
 }
 
+function jobProgressLabel(job) {
+  if (job?.stage === "finishing") return `Finishing ${hms(job.finishing_seconds || 0)}`;
+  if (job?.stage_message) return `${Math.round((job.progress || 0) * 100)}% · ${job.stage_message}`;
+  return `${Math.round((job?.progress || 0) * 100)}%`;
+}
+
+function jobEtaLabel(job) {
+  if (job?.stage === "finishing") return `finishing ${hms(job.finishing_seconds || 0)}`;
+  return `~${hms(job?.remaining_seconds)} left`;
+}
+
 function updateStatus(queue) {
   const running = queue.running;
   if (!running) {
     $("#status-title").textContent = "Idle";
     $("#status-bar").style.width = "0%";
+    $("#status-bar").parentElement?.classList.remove("indeterminate");
     $("#status-pct").textContent = "0%";
     $("#status-elapsed").textContent = "00:00 elapsed";
     $("#status-eta").textContent = "— left";
     return;
   }
-  $("#status-title").textContent = running.title;
-  const pct = Math.round((running.progress || 0) * 100);
+  $("#status-title").textContent = running.stage === "finishing" ? `${running.title} · finishing` : running.title;
+  const finishing = running.stage === "finishing";
+  const pct = finishing ? 100 : Math.round((running.progress || 0) * 100);
   $("#status-bar").style.width = pct + "%";
-  $("#status-pct").textContent = pct + "%";
+  $("#status-bar").parentElement?.classList.toggle("indeterminate", finishing);
+  $("#status-pct").textContent = finishing ? "Finishing" : pct + "%";
   $("#status-elapsed").textContent = `${hms(running.elapsed_seconds)} elapsed`;
-  $("#status-eta").textContent = `~${hms(running.remaining_seconds)} left`;
+  $("#status-eta").textContent = jobEtaLabel(running);
 }
 
 function updateGpu(gpu) {
@@ -807,25 +825,66 @@ function bindChrome() {
   });
 }
 
+function paletteItems() {
+  const screens = [
+    ["Home", "screen", "home"], ["Image", "screen", "image"], ["Video", "screen", "video"],
+    ["Music & Audio", "screen", "music"], ["Models", "screen", "models"], ["Queue & Logs", "screen", "queue"],
+    ["Settings", "screen", "settings"], ["Library", "screen", "library"], ["Projects", "screen", "projects"],
+  ];
+  const models = (state.models || []).map((m) => [m.name, "model", String(m.id)]);
+  const projects = (state.projects || []).map((p) => [p.name, "project", String(p.id)]);
+  return [...screens, ...models, ...projects];
+}
+
+function jumpPalette(kind, target) {
+  $("#palette").classList.add("hidden");
+  if (kind === "model") {
+    state.selectedModel = (state.models || []).find((m) => String(m.id) === String(target)) || null;
+    setScreen("models");
+    return;
+  }
+  if (kind === "project") {
+    setScreen("projects");
+    return;
+  }
+  setScreen(target);
+}
+
 function openPalette() {
   $("#palette").classList.remove("hidden");
   const input = $("#palette-input");
   input.value = "";
   input.focus();
-  const items = [
-    ["Home", "home"], ["Image", "image"], ["Video", "video"], ["Music & Audio", "music"],
-    ["Models", "models"], ["Queue & Logs", "queue"], ["Settings", "settings"], ["Library", "library"], ["Projects", "projects"],
-  ];
+  let highlight = 0;
   const draw = () => {
     const q = input.value.toLowerCase();
-    $("#palette-list").innerHTML = items.filter(([label]) => label.toLowerCase().includes(q))
-      .map(([label, screen]) => `<button data-jump="${screen}">${label}</button>`).join("");
-    $$("#palette-list button").forEach((btn) => btn.addEventListener("click", () => {
-      $("#palette").classList.add("hidden");
-      setScreen(btn.dataset.jump);
+    const items = paletteItems().filter(([label]) => label.toLowerCase().includes(q));
+    if (highlight >= items.length) highlight = Math.max(0, items.length - 1);
+    $("#palette-list").innerHTML = items.map(([label, kind, target], index) =>
+      `<button data-kind="${kind}" data-jump="${target}" class="${index === highlight ? "active" : ""}">${label}</button>`
+    ).join("");
+    $$("#palette-list button").forEach((btn, index) => btn.addEventListener("click", () => {
+      highlight = index;
+      jumpPalette(btn.dataset.kind, btn.dataset.jump);
     }));
   };
-  input.oninput = draw;
+  input.oninput = () => { highlight = 0; draw(); };
+  input.onkeydown = (e) => {
+    const buttons = $$("#palette-list button");
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      highlight = Math.min(buttons.length - 1, highlight + 1);
+      draw();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      highlight = Math.max(0, highlight - 1);
+      draw();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const btn = buttons[highlight] || buttons[0];
+      if (btn) jumpPalette(btn.dataset.kind, btn.dataset.jump);
+    }
+  };
   draw();
 }
 

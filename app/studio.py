@@ -217,10 +217,19 @@ class Studio:
             "transcribe": "whisper",
             "ffmpeg": "ffmpeg",
         }.get(kind, "comfy")
-        vram = 6.0
-        prep = self.arbiter.prepare(engine, str(job_id), vram_needed_gb=vram, low_vram=bool(self.settings.get("low_vram")))
-        if prep.get("warning"):
-            self.logs.emit(prep["warning"], source="gpu", level="warning", job_id=job_id)
+        from app.arbiter import vram_needed_for
+
+        model = str(job.get("model") or (job.get("settings") or {}).get("model") or "")
+        vram = vram_needed_for(model, engine)
+        prep = self.arbiter.prepare(
+            engine,
+            str(job_id),
+            vram_needed_gb=vram,
+            low_vram=bool(self.settings.get("low_vram")),
+            model=model,
+        )
+        if prep.get("note"):
+            self.logs.emit(prep["note"], source="gpu", level="info", job_id=job_id)
         try:
             if queue.cancelled(job_id):
                 return
@@ -232,6 +241,8 @@ class Studio:
                 outputs = self._run_real(queue, job)
             if queue.cancelled(job_id):
                 return
+            if kind in {"music", "voice", "sfx"}:
+                outputs = self._normalize_audio_outputs(outputs, job_id, job)
             for path in outputs:
                 self._record_asset(job, path)
             queue.complete(job_id, outputs)
@@ -329,9 +340,40 @@ class Studio:
                 raise RuntimeError(problems[0])
             prompt_id = self.comfy.submit(workflow)
             self.logs.emit(f"submitted ComfyUI prompt {prompt_id}", source="comfy", job_id=job_id)
+            saw_ws = {"value": False}
 
             def on_progress(info: dict[str, Any]) -> None:
-                queue.update_progress(job_id, min(0.95, float(job.get("progress") or 0) + 0.05))
+                from app.progress import map_comfy_event
+
+                event = info.get("ws")
+                if isinstance(event, dict):
+                    mapped = map_comfy_event(event, workflow)
+                    if mapped:
+                        saw_ws["value"] = True
+                        progress = mapped.get("progress")
+                        current = queue.get(job_id)
+                        queue.update_progress(
+                            job_id,
+                            float(progress if progress is not None else current.get("progress") or 0.05),
+                            mapped.get("message"),
+                            stage=str(mapped.get("stage") or "sampling"),
+                            finishing=bool(mapped.get("finishing")),
+                        )
+                    return
+                if saw_ws["value"]:
+                    return
+                current = queue.get(job_id)
+                elapsed = float(current.get("elapsed_seconds") or 0)
+                estimate = float(current.get("estimate_seconds") or 1) or 1.0
+                if elapsed >= estimate * 0.9 or float(current.get("progress") or 0) >= 0.88:
+                    queue.update_progress(job_id, 0.92, "Finishing: decode and save", stage="finishing", finishing=True)
+                else:
+                    queue.update_progress(
+                        job_id,
+                        min(0.88, max(0.05, elapsed / estimate)),
+                        "Generating",
+                        stage="sampling",
+                    )
 
             history = self.comfy.wait(
                 prompt_id,
@@ -339,6 +381,7 @@ class Studio:
                 on_progress=on_progress,
                 cancel_check=lambda: queue.cancelled(job_id),
             )
+            queue.update_progress(job_id, 0.97, "Finishing: decode and save", stage="finishing", finishing=True)
             outputs = self._collect_comfy_outputs(history, job_id)
             if not outputs:
                 raise RuntimeError("ComfyUI finished but no output files were found in its output folder.")
@@ -404,6 +447,32 @@ class Studio:
                     elif Path(filename).is_file():
                         outputs.append(str(Path(filename)))
         return outputs
+
+    def _normalize_audio_outputs(self, outputs: list[str], job_id: int, job: dict[str, Any] | None = None) -> list[str]:
+        settings = (job or {}).get("settings") or {}
+        enabled = settings["normalize_audio"] if "normalize_audio" in settings else self.settings.get("normalize_audio", True)
+        if not enabled:
+            return outputs
+        if not self.ffmpeg.available():
+            self.logs.emit("ffmpeg is not available, so loudness normalization was skipped.", source="ffmpeg", job_id=job_id)
+            return outputs
+        lufs = float(self.settings.get("loudness_lufs") or -14)
+        peak = float(self.settings.get("true_peak_dbtp") or -1)
+        normalized: list[str] = []
+        for item in outputs:
+            src = Path(item)
+            if src.suffix.lower() not in {".wav", ".flac", ".mp3", ".ogg", ".m4a"}:
+                normalized.append(item)
+                continue
+            dest = src.with_name(src.stem + "_norm" + src.suffix)
+            try:
+                self.ffmpeg.normalize(src, dest, lufs=lufs, true_peak=peak)
+                dest.replace(src)
+                self.logs.emit(f"normalized {src.name} to {lufs:.0f} LUFS, true peak {peak:.0f} dBTP", source="ffmpeg", job_id=job_id)
+            except Exception as exc:
+                self.logs.emit(f"loudness normalization skipped: {exc}", source="ffmpeg", level="warning", job_id=job_id)
+            normalized.append(str(src))
+        return normalized
 
     def _run_voice(self, queue: JobQueue, job: dict[str, Any]) -> list[str]:
         settings = job.get("settings") or {}

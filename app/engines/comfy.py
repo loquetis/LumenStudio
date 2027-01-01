@@ -88,26 +88,44 @@ class ComfyClient:
         on_progress: Callable[[dict[str, Any]], None] | None = None,
         cancel_check: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
+        import threading
         import time
 
+        stop = threading.Event()
+
+        def pump() -> None:
+            while not stop.is_set():
+                self.listen_progress(
+                    lambda message: on_progress({"prompt_id": prompt_id, "ws": message}) if on_progress else None,
+                    timeout=0.2,
+                )
+                stop.wait(0.05)
+
+        listener = None
+        if on_progress:
+            listener = threading.Thread(target=pump, daemon=True)
+            listener.start()
         deadline = time.time() + timeout
         last = {}
-        while time.time() < deadline:
-            if cancel_check and cancel_check():
-                self.interrupt()
-                raise ComfyError("cancelled")
-            hist = self.history(prompt_id)
-            entry = hist.get(prompt_id) or hist
-            if isinstance(entry, dict) and (entry.get("outputs") or entry.get("status", {}).get("completed")):
-                return entry
-            status = (entry or {}).get("status") if isinstance(entry, dict) else None
-            if isinstance(status, dict) and status.get("status_str") == "error":
-                raise ComfyError(str(status))
-            if on_progress:
-                on_progress({"prompt_id": prompt_id, "history": entry})
-            time.sleep(0.15)
-            last = entry if isinstance(entry, dict) else {}
-        raise ComfyError(f"Timed out waiting for {prompt_id}: {last}")
+        try:
+            while time.time() < deadline:
+                if cancel_check and cancel_check():
+                    self.interrupt()
+                    raise ComfyError("cancelled")
+                hist = self.history(prompt_id)
+                entry = hist.get(prompt_id) or hist
+                if isinstance(entry, dict) and (entry.get("outputs") or entry.get("status", {}).get("completed")):
+                    return entry
+                status = (entry or {}).get("status") if isinstance(entry, dict) else None
+                if isinstance(status, dict) and status.get("status_str") == "error":
+                    raise ComfyError(str(status))
+                if on_progress:
+                    on_progress({"prompt_id": prompt_id, "history": entry})
+                time.sleep(0.15)
+                last = entry if isinstance(entry, dict) else {}
+            raise ComfyError(f"Timed out waiting for {prompt_id}: {last}")
+        finally:
+            stop.set()
 
     def listen_progress(self, on_message: Callable[[dict[str, Any]], None], timeout: float = 0.2) -> None:
         try:

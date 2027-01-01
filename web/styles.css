@@ -133,6 +133,8 @@ html[data-theme="light"] .log { background: #11131a; }
 .status-left, .status-right { display: flex; gap: 12px; align-items: center; }
 .bar { width: 180px; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--ok)); }
+.bar.indeterminate > div { width: 100% !important; background: linear-gradient(90deg, var(--accent), var(--ok), var(--accent)); background-size: 200% 100%; animation: finish-slide 1.2s linear infinite; }
+@keyframes finish-slide { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 .palette, .modal {
   position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: start center; padding-top: 12vh;
@@ -142,6 +144,7 @@ html[data-theme="light"] .log { background: #11131a; }
 .palette input { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
 #palette-list { width: min(560px, 92vw); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; }
 #palette-list button { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 10px 14px; }
+#palette-list button.active, #palette-list button:hover { background: rgba(124,108,240,.18); }
 .modal { place-items: center; padding-top: 0; }
 .modal-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

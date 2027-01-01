@@ -52,6 +52,8 @@ DEFAULTS: dict[str, Any] = {
     "output_audio_format": "wav",
     "output_video_format": "mp4",
     "loudness_lufs": -14,
+    "normalize_audio": True,
+    "true_peak_dbtp": -1.0,
     "nvidia_smi": "nvidia-smi",
     "mock_engines": False,
     "demo_mode": False,

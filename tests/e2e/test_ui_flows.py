@@ -7,7 +7,7 @@ pytestmark = pytest.mark.e2e
 
 def test_home_and_navigation(page):
     assert page.locator("text=Lumen Studio").first.is_visible()
-    assert page.locator("#app-version").inner_text() == "1.0.2"
+    assert page.locator("#app-version").inner_text() == "1.0.3"
     page.locator('.nav[data-screen="image"]').click()
     assert page.locator("h1", has_text="Image").is_visible()
     page.locator('.nav[data-screen="models"]').click()
@@ -51,7 +51,7 @@ def test_queue_cancel_and_logs(page):
 def test_command_palette_and_theme(page):
     page.keyboard.press("Control+K")
     page.locator("#palette-input").fill("Settings")
-    page.locator('#palette-list button', has_text="Settings").click()
+    page.locator("#palette-input").press("Enter")
     page.locator("h1", has_text="Settings").wait_for()
     page.select_option("#set-theme", "light")
     page.click("#btn-save-settings")

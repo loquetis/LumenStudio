@@ -139,7 +139,7 @@ class FakeGPU(GpuMonitor):
         self.ram_total_gb = 32.0
         self.name = "NVIDIA GeForce RTX 3070"
 
-    def sample(self) -> GpuStats:
+    def sample(self, force: bool = False) -> GpuStats:
         return GpuStats(
             name=self.name,
             vram_used_mb=self.used_mb,

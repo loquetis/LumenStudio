@@ -29,9 +29,11 @@ def test_cleanup_on_failure_path():
     assert any(item.startswith("release") for item in arbiter.history)
 
 
-def test_low_vram_warning_when_short():
+def test_low_vram_note_when_short():
     gpu = FakeGPU(total_mb=8192, used_mb=7000)
     arbiter = GpuArbiter(gpu)
-    result = arbiter.prepare("voice", "2", vram_needed_gb=7.8, low_vram=False)
-    assert result["warning"]
+    result = arbiter.prepare("voice", "2", vram_needed_gb=7.8, low_vram=False, model="f5-tts")
+    assert result["warning"] is None
+    assert result["note"]
+    assert "can still run" in result["note"]
     arbiter.release("2")

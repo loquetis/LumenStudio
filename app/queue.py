@@ -203,9 +203,14 @@ class JobQueue:
                 continue
             elapsed = timer.elapsed()
             job["elapsed_seconds"] = elapsed
-            job["remaining_seconds"] = self.estimator.remaining(
-                float(job.get("estimate_seconds") or 0), elapsed, float(job.get("progress") or 0)
-            )
+            if job.get("stage") == "finishing":
+                started = float(job.get("finishing_started_at") or self.clock.time())
+                job["finishing_seconds"] = max(0.0, self.clock.time() - started)
+                job["remaining_seconds"] = max(0.5, float(job.get("remaining_seconds") or 0.5))
+            else:
+                job["remaining_seconds"] = self.estimator.remaining(
+                    float(job.get("estimate_seconds") or 0), elapsed, float(job.get("progress") or 0)
+                )
 
     def tick(self) -> dict[str, Any] | None:
         with self._lock:
@@ -250,21 +255,41 @@ class JobQueue:
         except Exception as exc:
             self.fail(job_id, str(exc))
 
-    def update_progress(self, job_id: int, progress: float, message: str | None = None) -> None:
+    def update_progress(
+        self,
+        job_id: int,
+        progress: float,
+        message: str | None = None,
+        stage: str | None = None,
+        finishing: bool = False,
+    ) -> None:
         with self._lock:
             job = self._jobs[job_id]
             if job["status"] != "running":
                 return
             job["progress"] = max(0.0, min(1.0, float(progress)))
+            if stage:
+                job["stage"] = stage
+            if message:
+                job["stage_message"] = message
+            if finishing or stage == "finishing":
+                job["stage"] = "finishing"
+                if not job.get("finishing_started_at"):
+                    job["finishing_started_at"] = self.clock.time()
             timer = self._timers.get(job_id)
             if timer:
                 if job["progress"] >= 0.08 and "load" in timer.stages and timer.stages["load"].ended_at is None:
                     timer.stop_stage("load")
                     timer.start_stage("generate")
                 job["elapsed_seconds"] = timer.elapsed()
-                job["remaining_seconds"] = self.estimator.remaining(
-                    float(job.get("estimate_seconds") or 0), job["elapsed_seconds"], job["progress"]
-                )
+                if job.get("stage") == "finishing":
+                    started = float(job.get("finishing_started_at") or self.clock.time())
+                    job["finishing_seconds"] = max(0.0, self.clock.time() - started)
+                    job["remaining_seconds"] = max(0.5, float(job.get("remaining_seconds") or 0.5))
+                else:
+                    job["remaining_seconds"] = self.estimator.remaining(
+                        float(job.get("estimate_seconds") or 0), job["elapsed_seconds"], job["progress"]
+                    )
             self._persist(job)
             if message and self.logs:
                 self.logs.emit(message, source="app", job_id=job_id)

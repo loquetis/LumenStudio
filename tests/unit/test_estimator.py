@@ -3,7 +3,7 @@ from tests.conftest import KLEIN_1MP
 
 def test_estimate_uses_prior_before_any_runs(estimator):
     est = estimator.estimate("image", model="flux2-klein", width=1024, height=1024, steps=4, count=1)
-    assert 10 <= est.seconds <= 20  # prior is ~14 s
+    assert 24 <= est.seconds <= 34  # 1.0.2 Klein prior, scaled from the 768 / 19.2 s measurement
     assert est.confidence == "rough"
 
 

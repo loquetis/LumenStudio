@@ -10,11 +10,13 @@ from app.db import Database
 from app.timers import format_hms
 
 
-# Starting estimates from the design table.
+# Starting estimates. Image, voice, whisper and ACE-Step priors are seeded from
+# the 1.0.2 CUBE-ALIEN measurements (Klein 768 / 19.2 s, Z-Image 768x8 / 33.7 s,
+# F5-TTS 51.2 s, whisper small 7.3 s, ACE-Step 25 s clip / 29.9 s).
 PRIORS: dict[str, dict[str, Any]] = {
-    "z-image-turbo": {"kind": "image", "seconds": 8.0, "load": 4.0, "unit": "still"},
-    "flux2-klein": {"kind": "image", "seconds": 14.0, "load": 6.0, "unit": "still"},
-    "flux.2-klein": {"kind": "image", "seconds": 14.0, "load": 6.0, "unit": "still"},
+    "z-image-turbo": {"kind": "image", "seconds": 26.4, "load": 4.0, "unit": "still"},
+    "flux2-klein": {"kind": "image", "seconds": 23.47, "load": 6.0, "unit": "still"},
+    "flux.2-klein": {"kind": "image", "seconds": 23.47, "load": 6.0, "unit": "still"},
     "juggernaut-xi": {"kind": "image", "seconds": 12.0, "load": 5.0, "unit": "still"},
     "pony-realism": {"kind": "image", "seconds": 12.0, "load": 5.0, "unit": "still"},
     "flux1-dev-gguf": {"kind": "image", "seconds": 30.0, "load": 10.0, "unit": "still"},
@@ -24,12 +26,12 @@ PRIORS: dict[str, dict[str, Any]] = {
     "ltx-video-2b": {"kind": "video", "seconds": 210.0, "load": 30.0, "unit": "clip"},
     "ltx-2.5": {"kind": "video", "seconds": 1140.0, "load": 240.0, "unit": "clip"},
     "framepack": {"kind": "video", "seconds_per_video_second": 180.0, "load": 40.0, "unit": "second"},
-    "ace-step-1.5-turbo": {"kind": "music", "seconds": 30.0, "load": 20.0, "unit": "take"},
+    "ace-step-1.5-turbo": {"kind": "music", "seconds": 33.36, "load": 16.0, "unit": "take"},
     "stable-audio-open": {"kind": "music", "seconds": 20.0, "load": 15.0, "unit": "take"},
-    "f5-tts": {"kind": "voice", "realtime": 1.7, "load": 30.0, "unit": "audio"},
+    "f5-tts": {"kind": "voice", "seconds": 51.2, "realtime": 2.0, "load": 46.0, "unit": "audio"},
     "voxcpm2": {"kind": "voice", "realtime": 0.38, "load": 75.0, "unit": "audio"},
     "qwen3-tts": {"kind": "voice", "realtime": 0.25, "load": 75.0, "unit": "audio"},
-    "whisper-small": {"kind": "transcribe", "realtime": 8.0, "load": 8.0, "unit": "audio"},
+    "whisper-small": {"kind": "transcribe", "seconds": 7.3, "realtime": 12.0, "load": 2.3, "unit": "audio"},
     "whisper-large-v3-turbo": {"kind": "transcribe", "realtime": 4.0, "load": 12.0, "unit": "audio"},
 }
 
@@ -127,6 +129,8 @@ class Estimator:
             return load + work, load
 
         if "realtime" in prior:
+            if not length and prior.get("seconds"):
+                return float(prior["seconds"]) * count, load
             audio = length or 60.0
             gen = audio / float(prior["realtime"])
             return load + gen * count, load

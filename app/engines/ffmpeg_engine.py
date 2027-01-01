@@ -56,8 +56,8 @@ class FFmpegEngine:
         self.run(["-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(dest)])
         return dest
 
-    def normalize(self, src: Path, dest: Path, lufs: float = -14.0) -> Path:
-        self.run(["-i", str(src), "-af", f"loudnorm=I={lufs}:TP=-1.5:LRA=11", str(dest)])
+    def normalize(self, src: Path, dest: Path, lufs: float = -14.0, true_peak: float = -1.0) -> Path:
+        self.run(["-i", str(src), "-af", f"loudnorm=I={lufs}:TP={true_peak}:LRA=11", str(dest)])
         return dest
 
     def mix(self, voice: Path, music: Path, dest: Path) -> Path:
