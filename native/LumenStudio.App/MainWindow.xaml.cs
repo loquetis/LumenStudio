@@ -23,7 +23,8 @@ public partial class MainWindow : FluentWindow
     private int? _autoJob;
     private int? _selectedModel;
     private readonly Dictionary<string, System.Windows.Controls.TextBox> _settingsBoxes = new();
-    private string? _lastDone;
+    private readonly HashSet<int> _notifiedJobs = new();
+    private bool _toastPrimed;
     private bool _exportingLogs;
 
     public MainWindow()
@@ -172,12 +173,16 @@ public partial class MainWindow : FluentWindow
 
     private void MaybeNotify(QueueDto? queue)
     {
-        var done = queue?.Jobs.LastOrDefault(j => j.Status == "done" && j.ParentId == null);
+        var doneJobs = queue?.Jobs.Where(j => j.Status == "done" && j.ParentId == null).ToList() ?? [];
+        if (!_toastPrimed)
+        {
+            foreach (var job in doneJobs) _notifiedJobs.Add(job.Id);
+            _toastPrimed = true;
+            return;
+        }
+        var done = doneJobs.LastOrDefault(j => !_notifiedJobs.Contains(j.Id));
         if (done == null) return;
-        var key = done.Id.ToString();
-        if (_lastDone == null) { _lastDone = key; return; }
-        if (_lastDone == key) return;
-        _lastDone = key;
+        _notifiedJobs.Add(done.Id);
         try
         {
             _tray.Show("Lumen Studio", done.Title + " finished");
