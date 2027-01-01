@@ -38,6 +38,21 @@ public class ViewModelTests
     }
 
     [Fact]
+    public void Missing_job_timing_renders_as_a_dash()
+    {
+        Assert.Equal("—", Formatters.Timing(new JobDto { ElapsedSeconds = 0, StartedAt = null }));
+        Assert.Equal("00:12", Formatters.Timing(new JobDto { ElapsedSeconds = 12, StartedAt = 1 }));
+    }
+
+    [Fact]
+    public void Voice_and_transcribe_payloads_use_their_own_fields()
+    {
+        var vm = new MainViewModel { VoiceText = "Speak this line.", MusicDescription = "lo-fi beat", WhisperPath = @"C:\clip.wav" };
+        Assert.Equal("Speak this line.", vm.VoicePayload()["text"]);
+        Assert.Equal(@"C:\clip.wav", vm.TranscribePayload()["path"]);
+    }
+
+    [Fact]
     public void Formatters_cover_gpu_time_and_media_kind()
     {
         Assert.Equal("01:05", Formatters.Hms(65));

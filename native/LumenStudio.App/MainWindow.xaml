@@ -17,6 +17,7 @@
         <TextBlock x:Name="GpuLabel" DockPanel.Dock="Right" Text="GPU n/a" VerticalAlignment="Center" AutomationProperties.AutomationId="GpuStatus" />
         <StackPanel>
           <TextBlock x:Name="JobStrip" Text="Idle" AutomationProperties.AutomationId="JobStrip" />
+          <TextBlock x:Name="ToastStatus" Text="" AutomationProperties.AutomationId="ToastStatus" Opacity="0.7" />
           <ProgressBar x:Name="JobBar" Minimum="0" Maximum="1" Height="6" Margin="0,6,0,0" />
         </StackPanel>
       </DockPanel>

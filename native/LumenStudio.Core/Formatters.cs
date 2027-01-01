@@ -12,6 +12,13 @@ public static class Formatters
         return h > 0 ? $"{h}:{m:00}:{s:00}" : $"{m:00}:{s:00}";
     }
 
+    public static string Timing(JobDto job)
+    {
+        if (job.ElapsedSeconds <= 0 && job.StartedAt is null or 0)
+            return "—";
+        return Hms(job.ElapsedSeconds);
+    }
+
     public static string GpuLabel(GpuDto? gpu)
     {
         if (gpu == null || !gpu.Available) return "GPU n/a";

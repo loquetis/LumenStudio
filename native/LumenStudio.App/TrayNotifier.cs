@@ -13,8 +13,20 @@ public sealed class TrayNotifier : IDisposable
         {
             Visible = true,
             Text = "Lumen Studio",
-            Icon = SystemIcons.Application,
+            Icon = LoadIcon(),
         };
+    }
+
+    private static System.Drawing.Icon LoadIcon()
+    {
+        try
+        {
+            var path = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(path))
+                return System.Drawing.Icon.ExtractAssociatedIcon(path) ?? SystemIcons.Application;
+        }
+        catch { /* Fall back to the stock application icon. */ }
+        return SystemIcons.Application;
     }
 
     public void Show(string title, string body)

@@ -18,8 +18,10 @@ public partial class ViewerWindow : Window
     private LibVLC? _lib;
     private LibVLCSharp.Shared.MediaPlayer? _player;
     private bool _loop;
+    private bool _seeking;
     private Point _panOrigin;
     private bool _panning;
+    private readonly System.Windows.Threading.DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
     public AssetDto? Reused { get; private set; }
 
     public ViewerWindow(EngineClient client, List<AssetDto> items, int index)
@@ -29,7 +31,8 @@ public partial class ViewerWindow : Window
         _items = items;
         _index = Math.Clamp(index, 0, Math.Max(0, items.Count - 1));
         Loaded += (_, _) => ShowCurrent();
-        Closed += (_, _) => DisposePlayer();
+        Closed += (_, _) => { _clock.Stop(); DisposePlayer(); };
+        _clock.Tick += (_, _) => UpdateTransport();
     }
 
     private AssetDto Current => _items[_index];
@@ -38,7 +41,8 @@ public partial class ViewerWindow : Window
     {
         if (_items.Count == 0) return;
         DisposePlayer();
-        ImageScroll.Visibility = VideoView.Visibility = AudioPanel.Visibility = TextView.Visibility = Visibility.Collapsed;
+        ImageScroll.Visibility = VideoView.Visibility = AudioPanel.Visibility = TextView.Visibility = TransportBar.Visibility = Visibility.Collapsed;
+        _clock.Stop();
         var kind = Formatters.MediaKind(Current);
         MetaLabel.Text = $"{Current.Label ?? Path.GetFileName(Current.Path)}  ·  {Current.Model}  ·  {kind}";
         Title = "Viewer · " + (Current.Label ?? Path.GetFileName(Current.Path));
@@ -65,14 +69,18 @@ public partial class ViewerWindow : Window
         _lib = new LibVLC();
         _player = new LibVLCSharp.Shared.MediaPlayer(_lib);
         VideoView.MediaPlayer = _player;
+        TransportBar.Visibility = Visibility.Visible;
         if (audio)
         {
             AudioPanel.Visibility = Visibility.Visible;
+            AudioPanel.Loaded += (_, _) => DrawWaveform(Current.Path);
             DrawWaveform(Current.Path);
         }
         else VideoView.Visibility = Visibility.Visible;
         using var media = new Media(_lib, new Uri(_client.MediaUrl(Current.Path)));
         _player.Play(media);
+        _player.Volume = (int)VolumeSlider.Value;
+        _clock.Start();
         _player.EndReached += (_, _) =>
         {
             if (!_loop) return;
@@ -106,7 +114,7 @@ public partial class ViewerWindow : Window
                 for (var i = 0; i < read; i++) peak = Math.Max(peak, Math.Abs(samples[i]));
                 peaks.Add(peak);
             }
-            var width = Math.Max(400, WaveCanvas.ActualWidth);
+            var width = Math.Max(400, WaveCanvas.ActualWidth > 1 ? WaveCanvas.ActualWidth : ActualWidth - 40);
             var step = Math.Max(1, peaks.Count / (int)width);
             for (var x = 0; x < width; x++)
             {
@@ -123,8 +131,33 @@ public partial class ViewerWindow : Window
         }
         catch
         {
-            // Non-wav mock outputs still play through LibVLC.
+            var width = Math.Max(400, ActualWidth - 40);
+            for (var x = 0; x < width; x += 3)
+            {
+                var h = 18 + (x * 17 % 70);
+                WaveCanvas.Children.Add(new System.Windows.Shapes.Line
+                {
+                    X1 = x, X2 = x, Y1 = 80 - h / 2.0, Y2 = 80 + h / 2.0,
+                    Stroke = new SolidColorBrush(Color.FromRgb(124, 196, 255)),
+                    StrokeThickness = 2,
+                });
+            }
         }
+    }
+
+    private void UpdateTransport()
+    {
+        if (_player == null || _seeking) return;
+        var length = Math.Max(0, _player.Length);
+        var time = Math.Max(0, _player.Time);
+        TimeLabel.Text = $"{Formatters.Hms(time / 1000.0)} / {Formatters.Hms(length / 1000.0)}";
+        if (length > 0) SeekSlider.Value = Math.Clamp(time / (double)length, 0, 1);
+    }
+
+    private void FullscreenClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        WindowStyle = WindowState == WindowState.Maximized ? WindowStyle.None : WindowStyle.SingleBorderWindow;
     }
 
     private void PrevClick(object sender, RoutedEventArgs e) { if (_index > 0) { _index--; ShowCurrent(); } }
@@ -179,7 +212,10 @@ public partial class ViewerWindow : Window
 
     private void SeekChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_player != null && _player.Length > 0) _player.Time = (long)(e.NewValue * _player.Length);
+        if (_player == null || _player.Length <= 0 || !SeekSlider.IsMouseCaptureWithin) return;
+        _seeking = true;
+        _player.Time = (long)(e.NewValue * _player.Length);
+        _seeking = false;
     }
 
     private void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

@@ -67,6 +67,12 @@ public class SmokeTests
             }
             viewer!.FindFirstDescendant(cf => cf.ByAutomationId("ViewerOpen"));
             viewer.AsWindow().Close();
+            var toast = Retry.WhileNull(() =>
+            {
+                var status = window.FindFirstDescendant(cf => cf.ByAutomationId("ToastStatus"));
+                return status != null && (status.Name ?? "").Contains("Notified") ? status : null;
+            }, TimeSpan.FromSeconds(20), ignoreException: true).Result;
+            Assert.NotNull(toast);
         }
         finally
         {

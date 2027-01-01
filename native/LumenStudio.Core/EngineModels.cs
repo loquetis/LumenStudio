@@ -29,6 +29,7 @@ public sealed class JobDto
     [JsonPropertyName("elapsed_seconds")] public double ElapsedSeconds { get; set; }
     [JsonPropertyName("remaining_seconds")] public double RemainingSeconds { get; set; }
     [JsonPropertyName("parent_id")] public int? ParentId { get; set; }
+    [JsonPropertyName("started_at")] public double? StartedAt { get; set; }
     [JsonPropertyName("output_paths")] public List<string> OutputPaths { get; set; } = new();
     [JsonPropertyName("stage_message")] public string? StageMessage { get; set; }
     public string? Error { get; set; }

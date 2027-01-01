@@ -24,6 +24,7 @@ public partial class MainWindow : FluentWindow
     private int? _selectedModel;
     private readonly Dictionary<string, System.Windows.Controls.TextBox> _settingsBoxes = new();
     private string? _lastDone;
+    private bool _exportingLogs;
 
     public MainWindow()
     {
@@ -146,9 +147,10 @@ public partial class MainWindow : FluentWindow
             Vm.ApplyQueue(queue);
             JobStrip.Text = Vm.JobStrip;
             JobBar.Value = Vm.JobProgress;
-            TaskProgress.ProgressState = queue?.Running != null ? System.Windows.Shell.TaskbarItemProgressState.Normal : System.Windows.Shell.TaskbarItemProgressState.None;
+            TaskbarItemInfo ??= new System.Windows.Shell.TaskbarItemInfo();
+            TaskbarItemInfo.ProgressState = queue?.Running != null ? System.Windows.Shell.TaskbarItemProgressState.Normal : System.Windows.Shell.TaskbarItemProgressState.None;
             if (queue?.Running != null)
-                TaskProgress.ProgressValue = Math.Clamp(queue.Running.Progress, 0.02, 1);
+                TaskbarItemInfo.ProgressValue = Math.Clamp(Math.Max(queue.Running.Progress, 0.02), 0.02, 1);
             MaybeNotify(queue);
             if (Vm.CurrentScreen == "Queue & Logs")
             {
@@ -175,7 +177,11 @@ public partial class MainWindow : FluentWindow
         if (_lastDone == null) { _lastDone = key; return; }
         if (_lastDone == key) return;
         _lastDone = key;
-        try { _tray.Show("Lumen Studio", done.Title + " finished"); }
+        try
+        {
+            _tray.Show("Lumen Studio", done.Title + " finished");
+            ToastStatus.Text = "Notified: " + done.Title;
+        }
         catch { /* Balloon tips can be disabled by policy. */ }
     }
 
@@ -526,16 +532,29 @@ public partial class MainWindow : FluentWindow
         var audioPath = Field(Vm.WhisperPath);
         var browse = ActionButton("Choose audio", () =>
         {
-            var picked = PickFile();
+            var picked = PickFile("Audio|*.wav;*.mp3;*.flac;*.ogg;*.m4a");
             if (picked != null) { Vm.WhisperPath = picked; audioPath.Text = picked; }
             return Task.CompletedTask;
         });
-        panel.Children.Add(Row(audioPath, browse));
-        panel.Children.Add(ActionButton("Transcribe", async () =>
+        var fromLibrary = ActionButton("Pick from Library", () =>
+        {
+            var audio = _assets.FirstOrDefault(a => Formatters.MediaKind(a) == "audio");
+            if (audio != null) { Vm.WhisperPath = audio.Path; audioPath.Text = audio.Path; }
+            transcribeButton!.IsEnabled = File.Exists(Vm.WhisperPath);
+            return Task.CompletedTask;
+        });
+        Wpf.Ui.Controls.Button? transcribeButton = null;
+        transcribeButton = ActionButton("Transcribe", async () =>
         {
             Vm.WhisperPath = audioPath.Text;
+            if (!File.Exists(Vm.WhisperPath)) return;
             await Client!.PostAsync("/api/generate/transcribe", Vm.TranscribePayload());
-        }));
+        });
+        transcribeButton.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "TranscribeButton");
+        transcribeButton.IsEnabled = File.Exists(Vm.WhisperPath);
+        audioPath.TextChanged += (_, _) => transcribeButton.IsEnabled = File.Exists(audioPath.Text);
+        panel.Children.Add(Row(audioPath, browse, fromLibrary));
+        panel.Children.Add(transcribeButton);
         return panel;
     }
 
@@ -611,8 +630,20 @@ public partial class MainWindow : FluentWindow
             ActionButton("Sync YAML", async () => { await Client!.PostAsync("/api/models/yaml-sync", new { }); })));
         foreach (var model in Vm.Models)
         {
-            var row = new Wpf.Ui.Controls.Button { Content = $"{model.Name}   {model.Type}   {model.SizeGb:0.00} GB   {model.Drive}   {model.Status}", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6) };
-            row.Click += (_, _) => { _selectedModel = model.Id; ScreenHost.Content = ModelsScreen(); };
+            var row = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(30, 38, 51)),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 6),
+                Cursor = Cursors.Hand,
+                Child = new System.Windows.Controls.TextBlock
+                {
+                    Text = $"{model.Name}    {model.Type}    {model.SizeGb:0.00} GB    {model.Drive}    {model.Status}",
+                    Foreground = new SolidColorBrush(Color.FromRgb(232, 238, 247)),
+                },
+            };
+            row.MouseLeftButtonUp += (_, _) => { _selectedModel = model.Id; ScreenHost.Content = ModelsScreen(); };
             panel.Children.Add(row);
         }
         var selected = Vm.Models.FirstOrDefault(m => m.Id == _selectedModel);
@@ -676,13 +707,21 @@ public partial class MainWindow : FluentWindow
         var auto = new Wpf.Ui.Controls.ToggleSwitch { Content = "Auto-scroll", IsChecked = Vm.LogAutoScroll };
         auto.Checked += (_, _) => Vm.LogAutoScroll = true;
         auto.Unchecked += (_, _) => Vm.LogAutoScroll = false;
-        panel.Children.Add(Row(search, auto, ActionButton("Export logs", () =>
+        var export = ActionButton("Export logs", () =>
         {
-            var dialog = new SaveFileDialog { FileName = "lumen-studio.log", Filter = "Log|*.log" };
-            if (dialog.ShowDialog() == true)
-                File.WriteAllText(dialog.FileName, string.Join(Environment.NewLine, Vm.Logs.Select(l => $"{l.LocalTime} {l.Source} {l.Message}")));
+            if (_exportingLogs) return Task.CompletedTask;
+            _exportingLogs = true;
+            try
+            {
+                var dialog = new SaveFileDialog { FileName = "lumen-studio.log", Filter = "Log|*.log" };
+                if (dialog.ShowDialog() == true)
+                    File.WriteAllText(dialog.FileName, string.Join(Environment.NewLine, Vm.Logs.Select(l => $"{l.LocalTime} {l.Source} {l.Message}")));
+            }
+            finally { _exportingLogs = false; }
             return Task.CompletedTask;
-        })));
+        });
+        export.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "ExportLogs");
+        panel.Children.Add(Row(search, auto, export));
         var log = new System.Windows.Controls.TextBox
         {
             IsReadOnly = true,
@@ -700,11 +739,8 @@ public partial class MainWindow : FluentWindow
     private Card JobCard(JobDto job)
     {
         var stack = new StackPanel();
-        var output = job.OutputPaths?.FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(output))
-            stack.Children.Add(Thumb(output));
-        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = job.Title, FontWeight = FontWeights.SemiBold, FontSize = 16 });
-        stack.Children.Add(Muted($"{job.Model}   {job.Status}   {Formatters.Hms(job.ElapsedSeconds)} elapsed   ETA {Formatters.Hms(job.RemainingSeconds)}"));
+        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = job.Title, FontWeight = FontWeights.SemiBold, FontSize = 15 });
+        stack.Children.Add(Muted($"{job.Model}   {job.Status}   {Formatters.Timing(job)} elapsed   ETA {Formatters.Hms(job.RemainingSeconds)}"));
         stack.Children.Add(new ProgressBar { Minimum = 0, Maximum = 1, Value = Math.Clamp(job.Progress, 0, 1), Height = 6, Margin = new Thickness(0, 6, 0, 6) });
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         if (job.Status is "running" or "queued" or "paused" or "review")
@@ -727,10 +763,10 @@ public partial class MainWindow : FluentWindow
         {
             foreach (var child in children)
             {
-                stack.Children.Add(Muted($"    {child.Status}  {child.Title}  {Formatters.Hms(child.ElapsedSeconds)} / ~{Formatters.Hms(child.EstimateSeconds)}  {child.StageMessage}"));
+                stack.Children.Add(Muted($"    {child.Status}  {child.Title}  {Formatters.Timing(child)} / ~{Formatters.Hms(child.EstimateSeconds)}  {child.StageMessage}"));
             }
         }
-        return new Card { Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(12), Content = stack };
+        return new Card { Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(8), Content = stack };
     }
 
     private UIElement SettingsScreen()
@@ -844,7 +880,7 @@ public partial class MainWindow : FluentWindow
         if (kind is "image" or "video" or "audio" && Client != null)
             stack.Children.Add(Thumb(asset.Path));
         else
-            stack.Children.Add(new Border { Height = 100, Background = new SolidColorBrush(Color.FromRgb(36, 48, 68)), Child = new System.Windows.Controls.TextBlock { Text = kind.ToUpperInvariant(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            stack.Children.Add(TextPreview(asset));
         stack.Children.Add(new System.Windows.Controls.TextBlock { Text = asset.Label ?? Path.GetFileName(asset.Path), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) });
         stack.Children.Add(Muted(asset.Model ?? kind));
         card.Child = stack;
@@ -859,6 +895,22 @@ public partial class MainWindow : FluentWindow
             else OpenViewer(asset);
         };
         return card;
+    }
+
+    private Border TextPreview(AssetDto asset)
+    {
+        var preview = "Text";
+        try
+        {
+            if (File.Exists(asset.Path))
+                preview = string.Join(" ", File.ReadLines(asset.Path).Take(3)).Trim();
+        }
+        catch { preview = "Text"; }
+        if (string.IsNullOrWhiteSpace(preview)) preview = Path.GetFileName(asset.Path);
+        var stack = new StackPanel { Margin = new Thickness(8) };
+        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = "TXT", FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(124, 196, 255)) });
+        stack.Children.Add(new System.Windows.Controls.TextBlock { Text = preview, TextWrapping = TextWrapping.Wrap, MaxHeight = 64, Opacity = 0.85 });
+        return new Border { Height = 100, Background = new SolidColorBrush(Color.FromRgb(36, 48, 68)), Child = stack };
     }
 
     private System.Windows.Controls.Image Thumb(string path)
@@ -1042,7 +1094,13 @@ public partial class MainWindow : FluentWindow
 
     private static ComboBox Combo(string id, string[] items, string selected, Action<string> changed)
     {
-        var box = new ComboBox { Margin = new Thickness(0, 0, 8, 8), MinWidth = 180 };
+        var box = new ComboBox
+        {
+            Margin = new Thickness(0, 0, 8, 8),
+            MinWidth = 180,
+            Foreground = new SolidColorBrush(Color.FromRgb(232, 238, 247)),
+            Background = new SolidColorBrush(Color.FromRgb(18, 24, 33)),
+        };
         foreach (var item in items) box.Items.Add(item);
         box.SelectedItem = items.Contains(selected) ? selected : items.FirstOrDefault();
         box.SelectionChanged += (_, _) => { if (box.SelectedItem is string value) changed(value); };
@@ -1079,9 +1137,9 @@ public partial class MainWindow : FluentWindow
         var dialog = new OpenFolderDialog { Title = "Choose a folder" };
         return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
-    private static string? PickFile()
+    private static string? PickFile(string filter = "All|*.*")
     {
-        var dialog = new OpenFileDialog();
+        var dialog = new OpenFileDialog { Filter = filter };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 }
