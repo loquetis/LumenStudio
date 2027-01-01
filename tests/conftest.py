@@ -92,14 +92,15 @@ def recycle_bin(tmp_path: Path) -> FakeRecycleBin:
 
 @pytest.fixture
 def fake_drive_e(tmp_path: Path) -> Path:
-    drive = tmp_path / "E:"
+    # "E:" is a drive root on Windows, so use a drive_E folder that still maps to lumen_e_drive.
+    drive = tmp_path / ("drive_E" if os.name == "nt" else "E:")
     drive.mkdir()
     return drive
 
 
 @pytest.fixture
 def fake_drive_d(tmp_path: Path) -> Path:
-    drive = tmp_path / "D:"
+    drive = tmp_path / ("drive_D" if os.name == "nt" else "D:")
     drive.mkdir()
     return drive
 

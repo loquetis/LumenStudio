@@ -74,10 +74,16 @@ def test_media_helpers(tmp_path):
 
 
 def test_gpu_monitor_with_fake_smi(tmp_path, monkeypatch):
-    script = tmp_path / "nvidia-smi"
-    script.write_text("#!/bin/sh\necho 'NVIDIA GeForce RTX 3070, 1900, 8192, 12, 48, 45'\n", encoding="utf-8")
-    script.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path) + ":" + __import__("os").environ.get("PATH", ""))
+    import os
+
+    if os.name == "nt":
+        script = tmp_path / "nvidia-smi.cmd"
+        script.write_text("@echo off\r\necho NVIDIA GeForce RTX 3070, 1900, 8192, 12, 48, 45\r\n", encoding="utf-8")
+    else:
+        script = tmp_path / "nvidia-smi"
+        script.write_text("#!/bin/sh\necho 'NVIDIA GeForce RTX 3070, 1900, 8192, 12, 48, 45'\n", encoding="utf-8")
+        script.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ.get("PATH", ""))
     mon = GpuMonitor(nvidia_smi=str(script))
     stats = mon.sample()
     assert stats.available

@@ -110,7 +110,7 @@ python -m pytest tests/unit tests/integration tests/model_manager tests/e2e
 python -m pytest tests/gpu --run-gpu
 ```
 
-GPU smoke tests and benchmarks stay behind `--run-gpu` and are meant for the target PC. CI runs unit, integration, Model Manager and Playwright UI tests on Ubuntu and Windows, with coverage targets of 85% overall and 90% for the registry, estimator, queue and GPU arbiter.
+GPU smoke tests and benchmarks stay behind `--run-gpu` and are meant for the target PC. CI runs unit, integration, Model Manager and Playwright UI tests on Windows, with coverage targets of 85% overall and 90% for the registry, estimator, queue and GPU arbiter.
 
 ## Windows build
 

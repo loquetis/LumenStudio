@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -70,12 +71,15 @@ class GpuMonitor:
         if not binary:
             return stats
         try:
+            cmd = [
+                binary,
+                "--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw",
+                "--format=csv,noheader,nounits",
+            ]
+            if os.name == "nt" and str(binary).lower().endswith((".bat", ".cmd")):
+                cmd = ["cmd", "/c", *cmd]
             proc = subprocess.run(
-                [
-                    binary,
-                    "--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw",
-                    "--format=csv,noheader,nounits",
-                ],
+                cmd,
                 capture_output=True,
                 text=True,
                 timeout=4,
