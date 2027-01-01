@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from typing import Callable
 
+from app.proc import popen as proc_popen
+
 
 class VenvRunnerError(RuntimeError):
     pass
@@ -57,7 +59,7 @@ class VenvRunner:
         merged = os.environ.copy()
         if env:
             merged.update(env)
-        proc = subprocess.Popen(
+        proc = proc_popen(
             cmd,
             cwd=str(cwd or self.venv_dir),
             stdout=subprocess.PIPE,

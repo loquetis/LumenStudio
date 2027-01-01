@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any
+
+from app.proc import run as proc_run
 
 
 @dataclass
@@ -39,11 +42,16 @@ class GpuStats:
 
 
 class GpuMonitor:
-    def __init__(self, nvidia_smi: str = "nvidia-smi") -> None:
+    def __init__(self, nvidia_smi: str = "nvidia-smi", cache_seconds: float = 2.5) -> None:
         self.nvidia_smi = nvidia_smi
+        self.cache_seconds = cache_seconds
         self.owner: str | None = None
         self.max_concurrent_owners = 0
         self._owners: set[str] = set()
+        self._lock = threading.Lock()
+        self._cache: GpuStats | None = None
+        self._cache_at = 0.0
+        self.sample_calls = 0
 
     def acquire(self, job_id: str) -> None:
         self._owners.add(str(job_id))
@@ -57,7 +65,19 @@ class GpuMonitor:
             self._owners.discard(str(job_id))
         self.owner = next(iter(self._owners), None)
 
-    def sample(self) -> GpuStats:
+    def sample(self, force: bool = False) -> GpuStats:
+        now = time.monotonic()
+        with self._lock:
+            if not force and self._cache is not None and (now - self._cache_at) < self.cache_seconds:
+                return self._cache
+        stats = self._sample_uncached()
+        with self._lock:
+            self._cache = stats
+            self._cache_at = time.monotonic()
+        return stats
+
+    def _sample_uncached(self) -> GpuStats:
+        self.sample_calls += 1
         stats = GpuStats()
         try:
             import psutil
@@ -78,7 +98,7 @@ class GpuMonitor:
             ]
             if os.name == "nt" and str(binary).lower().endswith((".bat", ".cmd")):
                 cmd = ["cmd", "/c", *cmd]
-            proc = subprocess.run(
+            proc = proc_run(
                 cmd,
                 capture_output=True,
                 text=True,

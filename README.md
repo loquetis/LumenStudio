@@ -1,4 +1,4 @@
-# Lumen Studio 1.0.0
+# Lumen Studio 1.0.1
 
 Lumen Studio is a standalone Windows desktop app for local AI image, video, music and voice work. It drives the engines already on the PC (ComfyUI, voice venvs, whisper, LM Studio, ffmpeg, optional Blender) instead of bundling duplicate copies of those tools.
 
@@ -18,7 +18,7 @@ The UI is a dark studio layout: basic settings first, Advanced panels folded, a 
 - Live log console with source filters and export
 - Project and asset history, reuse settings
 - Model Manager: add or import from any folder, scan, SHA-256, unlink vs delete-to-Recycle-Bin, move storage, sync ComfyUI `extra_model_paths.yaml` (backup first)
-- Version **1.0.0** shown in the header, sidebar and About line in Settings
+- Version **1.0.1** shown in the header, sidebar and About line in Settings
 
 ## Screenshots
 
@@ -114,7 +114,7 @@ GPU smoke tests and benchmarks stay behind `--run-gpu` and are meant for the tar
 
 ## Windows build
 
-GitHub Actions builds `LumenStudio-1.0.0-win-x64` (folder + zip) on `windows-latest` and uploads it as a workflow artifact.
+GitHub Actions builds `LumenStudio-1.0.1-win-x64` (folder + zip) on `windows-latest` and uploads it as a workflow artifact.
 
 Local packaging:
 

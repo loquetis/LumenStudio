@@ -1,6 +1,6 @@
 [project]
 name = "lumen-studio"
-version = "1.0.0"
+version = "1.0.1"
 description = "Lumen Studio: local AI image, video and music generation and editing"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -18,7 +18,7 @@ filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.coverage.run]
 source = ["app"]
-omit = ["app/__main__.py", "app/main.py"]
+omit = ["app/__main__.py", "app/main.py", "app/tools/transcribe.py"]
 
 [tool.coverage.report]
 fail_under = 85

@@ -11,22 +11,19 @@ from typing import Any
 from urllib.parse import urlparse
 
 
-OBJECT_INFO = {
-    "CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": []}}},
-    "CLIPTextEncode": {"input": {"required": {"text": [], "clip": []}}},
-    "EmptyLatentImage": {"input": {"required": {"width": [], "height": [], "batch_size": []}}},
-    "KSampler": {"input": {"required": {"seed": [], "steps": [], "cfg": [], "sampler_name": [], "scheduler": [], "denoise": [], "model": [], "positive": [], "negative": [], "latent_image": []}}},
-    "VAEDecode": {"input": {"required": {"samples": [], "vae": []}}},
-    "SaveImage": {"input": {"required": {"filename_prefix": [], "images": []}}},
-    "UpscaleModelLoader": {"input": {"required": {"model_name": []}}},
-    "LoadImage": {"input": {"required": {"image": []}}},
-    "ImageUpscaleWithModel": {"input": {"required": {"upscale_model": [], "image": []}}},
-    "UNETLoader": {"input": {"required": {"unet_name": [], "weight_dtype": []}}},
-    "EmptyHunyuanLatentVideo": {"input": {"required": {"width": [], "height": [], "length": [], "batch_size": []}}},
-    "SaveAnimatedWEBP": {"input": {"required": {"filename_prefix": [], "images": []}}},
-    "ACEStepGen": {"input": {"required": {"lyrics": [], "tags": [], "duration": [], "seed": []}}},
-    "SaveAudio": {"input": {"required": {"filename_prefix": [], "audio": []}}},
-}
+_NODE_NAMES = [
+    "CheckpointLoaderSimple", "CLIPTextEncode", "EmptyLatentImage", "KSampler", "VAEDecode", "SaveImage",
+    "UpscaleModelLoader", "LoadImage", "ImageUpscaleWithModel", "UNETLoader", "CLIPLoader", "VAELoader",
+    "ConditioningZeroOut", "CFGGuider", "KSamplerSelect", "Flux2Scheduler", "EmptyFlux2LatentImage",
+    "RandomNoise", "SamplerCustomAdvanced", "ModelSamplingAuraFlow", "EmptySD3LatentImage",
+    "UnetLoaderGGUF", "DualCLIPLoader", "FluxGuidance", "ModelSamplingSD3", "Wan22ImageToVideoLatent",
+    "LTXVImgToVideo", "LTXVConditioning", "LTXVPreprocess", "EmptyLTXVLatentVideo", "LTXVImgToVideoInplace",
+    "LTXVEmptyLatentAudio", "LTXVConcatAVLatent", "LTXVDualCFGGuider", "ManualSigmas", "LTXVSeparateAVLatent",
+    "LatentUpscaleModelLoader", "LTXVLatentUpsampler", "VAEDecodeTiled", "LTXVAudioVAEDecode", "SaveAudio",
+    "TextEncodeAceStepAudio1.5", "EmptyAceStep1.5LatentAudio", "VAEDecodeAudio", "ConditioningStableAudio",
+    "EmptyLatentAudio", "LoadFramePackModel", "FramePackSampler",
+]
+OBJECT_INFO = {name: {"input": {"required": {}}} for name in _NODE_NAMES}
 
 
 class FakeComfyState:
@@ -103,6 +100,11 @@ class Handler(BaseHTTPRequestHandler):
                     "status": {"status_str": "success", "completed": True},
                     "outputs": {"7": {"images": [{"filename": f"{prompt_id}.png", "subfolder": "", "type": "output"}]}},
                 }
+                out_dir = __import__("os").environ.get("LUMEN_FAKE_COMFY_OUT")
+                if out_dir:
+                    path = __import__("pathlib").Path(out_dir)
+                    path.mkdir(parents=True, exist_ok=True)
+                    (path / f"{prompt_id}.png").write_bytes(b"fakepng")
                 if prompt_id in STATE.queue:
                     STATE.queue.remove(prompt_id)
 

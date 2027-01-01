@@ -8,7 +8,7 @@ from app.queue import JobQueue, gpu_job
 from app.recycle import RecycleBin
 from app.settings import SettingsStore, default_data_dir
 from app.validation import validate_music_settings, validate_video_settings
-from app.workflows import check_against_object_info, fill_workflow, template_for
+from app.workflows import check_against_object_info, fill_workflow
 from app.yaml_sync import ExtraPathsSync, load_yaml, section_name_for
 from app.db import Database
 
@@ -50,7 +50,7 @@ def test_validation_video_music():
 def test_workflows_and_yaml(tmp_path):
     wf = fill_workflow("video", "wan", {"prompt": "x", "width": 832, "height": 480, "steps": 8, "seed": -1})
     assert wf
-    assert template_for("upscale", "realesrgan")
+    assert fill_workflow("upscale", "realesrgan", {"start_image_name": "input.png"})
     problems = check_against_object_info({"1": {"class_type": "Nope", "inputs": {}}}, {})
     assert problems
     yaml_path = tmp_path / "extra_model_paths.yaml"

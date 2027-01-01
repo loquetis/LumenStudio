@@ -8,6 +8,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from app.proc import run as proc_run
+
 
 class FFmpegError(RuntimeError):
     pass
@@ -23,13 +25,13 @@ class FFmpegEngine:
 
     def run(self, args: list[str], timeout: float = 120.0) -> subprocess.CompletedProcess[str]:
         cmd = [self.ffmpeg, "-y", *args]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = proc_run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
         if proc.returncode != 0:
             raise FFmpegError(proc.stderr or proc.stdout or "ffmpeg failed")
         return proc
 
     def probe(self, path: str | Path) -> dict[str, Any]:
-        proc = subprocess.run(
+        proc = proc_run(
             [self.ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(path)],
             capture_output=True,
             text=True,

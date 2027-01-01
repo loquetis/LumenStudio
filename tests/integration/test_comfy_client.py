@@ -35,6 +35,8 @@ def test_templates_match_object_info():
     workflow = fill_workflow("image", "flux2-klein", {"prompt": "x", "width": 512, "height": 512, "steps": 4})
     problems = check_against_object_info(workflow, OBJECT_INFO)
     assert problems == []
+    assert workflow["70"]["class_type"] == "UNETLoader"
+    assert workflow["71"]["inputs"]["type"] == "flux2"
 
 
 def test_queue_endpoint(fake_comfy):

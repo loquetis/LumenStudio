@@ -14,7 +14,9 @@ from app.demo import seed_demo
 from app.engines.comfy import ComfyClient
 from app.engines.ffmpeg_engine import FFmpegEngine
 from app.engines.lmstudio import LMStudioClient
-from app.engines.venv_runner import VenvRunner, parse_progress
+from app.engines.venv_runner import parse_progress, venv_python
+from app.engines.voice import VoiceError, build_clone_command, engine_dir_for, resolve_voice_ref, run_clone
+from app.proc import popen as proc_popen
 from app.estimator import Estimator
 from app.gpu import FakeGPU, GpuMonitor
 from app.logs import LogBus, explain_error
@@ -25,7 +27,7 @@ from app.registry import ModelRegistry
 from app.settings import SettingsStore, default_data_dir
 from app.validation import validate_image_settings, validate_music_settings, validate_video_settings
 from app.version import APP_NAME, __version__
-from app.workflows import fill_workflow
+from app.workflows import check_against_object_info, fill_workflow
 from app.yaml_sync import ExtraPathsSync
 
 
@@ -222,9 +224,11 @@ class Studio:
         try:
             if queue.cancelled(job_id):
                 return
-            if self.mock or not self._engine_ready(kind):
+            if self.mock:
                 outputs = self._run_mock(queue, job)
             else:
+                if not self._engine_ready(kind):
+                    raise RuntimeError(self._engine_missing_message(kind))
                 outputs = self._run_real(queue, job)
             if queue.cancelled(job_id):
                 return
@@ -246,6 +250,16 @@ class Studio:
         if kind == "transcribe":
             return bool(self.settings.get("whisper_venv"))
         return True
+
+    def _engine_missing_message(self, kind: str) -> str:
+        if kind in {"image", "video", "music", "upscale", "sfx"}:
+            url = self.settings.get("comfyui_url") or "http://127.0.0.1:8188"
+            return f"ComfyUI is not reachable at {url}. Start ComfyUI, then retry. Mock mode is off."
+        if kind == "voice":
+            return "No voice engine folder is configured. Set the F5-TTS, VoxCPM2 or Qwen3-TTS path in Settings."
+        if kind == "transcribe":
+            return "No whisper venv is configured. Set the whisper path in Settings."
+        return f"Engine for {kind} is not available."
 
     def _run_mock(self, queue: JobQueue, job: dict[str, Any]) -> list[str]:
         job_id = job["id"]
@@ -304,7 +318,15 @@ class Studio:
         settings = job.get("settings") or {}
         job_id = job["id"]
         if kind in {"image", "video", "music", "upscale", "sfx"}:
+            settings = self._prepare_comfy_inputs(settings)
             workflow = fill_workflow(kind, str(job.get("model") or ""), settings)
+            try:
+                info = self.comfy.object_info()
+            except Exception as exc:
+                raise RuntimeError(f"Could not read ComfyUI node list: {exc}") from exc
+            problems = check_against_object_info(workflow, info)
+            if problems:
+                raise RuntimeError(problems[0])
             prompt_id = self.comfy.submit(workflow)
             self.logs.emit(f"submitted ComfyUI prompt {prompt_id}", source="comfy", job_id=job_id)
 
@@ -319,42 +341,89 @@ class Studio:
             )
             outputs = self._collect_comfy_outputs(history, job_id)
             if not outputs:
-                # ComfyUI wrote files we cannot see; still succeed with a sidecar note.
-                note = self.output_dir / f"job{job_id}_history.json"
-                note.write_text(json.dumps(history, indent=2), encoding="utf-8")
-                outputs = [str(note)]
+                raise RuntimeError("ComfyUI finished but no output files were found in its output folder.")
             return outputs
         if kind == "voice":
             return self._run_voice(queue, job)
         if kind == "transcribe":
             return self._run_whisper(queue, job)
-        return self._run_mock(queue, job)
+        raise RuntimeError(f"No real engine handler for job kind {kind}.")
+
+    def comfy_output_dir(self) -> Path:
+        root = Path(self.settings.get("comfyui_root") or "")
+        nested = root / "ComfyUI" / "output"
+        if (root / "ComfyUI").exists():
+            return nested
+        if root:
+            return root / "output"
+        return self.output_dir
+
+    def comfy_input_dir(self) -> Path:
+        root = Path(self.settings.get("comfyui_root") or "")
+        nested = root / "ComfyUI" / "input"
+        if (root / "ComfyUI").exists():
+            return nested
+        return (root / "input") if root else (self.data_dir / "comfy-input")
+
+    def _prepare_comfy_inputs(self, settings: dict[str, Any]) -> dict[str, Any]:
+        out = dict(settings)
+        src = str(out.get("start_image") or out.get("image") or out.get("path") or "")
+        if src and Path(src).is_file():
+            dest_dir = self.comfy_input_dir()
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / Path(src).name
+            if Path(src).resolve() != dest.resolve():
+                import shutil
+
+                shutil.copy2(src, dest)
+            out["start_image_name"] = dest.name
+        return out
 
     def _collect_comfy_outputs(self, history: dict[str, Any], job_id: int) -> list[str]:
+        import shutil
+
         outputs: list[str] = []
         raw = history.get("outputs") or {}
+        out_root = self.comfy_output_dir()
         for node in raw.values():
+            if not isinstance(node, dict):
+                continue
             for key in ("images", "gifs", "audio", "videos"):
                 for item in node.get(key) or []:
                     filename = item.get("filename")
-                    if filename:
-                        outputs.append(filename)
+                    if not filename:
+                        continue
+                    sub = item.get("subfolder") or ""
+                    kind = item.get("type") or "output"
+                    base = out_root if kind == "output" else (out_root.parent / kind)
+                    src = base / sub / filename if sub else base / filename
+                    dest = self.output_dir / f"job{job_id}_{filename}"
+                    if src.is_file():
+                        shutil.copy2(src, dest)
+                        outputs.append(str(dest))
+                    elif Path(filename).is_file():
+                        outputs.append(str(Path(filename)))
         return outputs
-
-    def _venv_for_voice(self, engine: str) -> tuple[str, str]:
-        engine = (engine or "f5-tts").lower()
-        if "vox" in engine:
-            return str(self.settings.get("voxcpm2_venv") or ""), str(self.settings.get("voxcpm2_script") or "generate.py")
-        if "qwen" in engine:
-            return str(self.settings.get("qwen3_tts_venv") or ""), str(self.settings.get("qwen3_tts_script") or "generate.py")
-        return str(self.settings.get("f5_tts_venv") or ""), str(self.settings.get("f5_tts_script") or "generate.py")
 
     def _run_voice(self, queue: JobQueue, job: dict[str, Any]) -> list[str]:
         settings = job.get("settings") or {}
         engine = str(settings.get("engine") or settings.get("model") or "f5-tts")
-        venv, script = self._venv_for_voice(engine)
+        engine_dir = engine_dir_for(self.settings, engine)
+        ref_wav, ref_txt = resolve_voice_ref(self.settings, str(settings.get("voice_ref") or settings.get("ref") or ""))
+        if not ref_wav.is_file() or not ref_txt.is_file():
+            raise VoiceError(f"Voice reference is missing: {ref_wav} / {ref_txt}")
+        script = self.output_dir / f"job{job['id']}_script.txt"
+        script.write_text(str(settings.get("text") or settings.get("prompt") or ""), encoding="utf-8")
         out = self.output_dir / f"job{job['id']}.wav"
-        runner = VenvRunner(venv)
+        cmd = build_clone_command(
+            engine_dir,
+            ref_wav,
+            ref_txt,
+            script,
+            out,
+            seed=int(settings.get("seed") or 42) if int(settings.get("seed") or -1) >= 0 else 42,
+            speed=float(settings.get("speed") or 1.0),
+        )
 
         def on_line(line: str) -> None:
             self.logs.ingest_raw(line, default_source="tts", job_id=job["id"])
@@ -362,29 +431,63 @@ class Studio:
             if progress is not None:
                 queue.update_progress(job["id"], progress)
 
-        runner.run(
-            script,
-            ["--text", str(settings.get("text") or settings.get("prompt") or ""), "--out", str(out)],
-            on_line=on_line,
-        )
+        run_clone(engine_dir, cmd, on_line=on_line)
+        if not out.is_file():
+            raise VoiceError(f"Voice engine did not write {out}")
         return [str(out)]
 
     def _run_whisper(self, queue: JobQueue, job: dict[str, Any]) -> list[str]:
+        import subprocess
+
         settings = job.get("settings") or {}
         venv = str(self.settings.get("whisper_venv") or "")
-        script = str(self.settings.get("whisper_script") or "transcribe.py")
         src = str(settings.get("path") or settings.get("audio") or "")
+        if not src or not Path(src).is_file():
+            raise RuntimeError("Transcription needs an audio file path.")
         out = self.output_dir / f"job{job['id']}.txt"
-        runner = VenvRunner(venv)
+        script = Path(self.settings.get("whisper_script") or "")
+        if not script.is_file():
+            script = Path(__file__).resolve().parent / "tools" / "transcribe.py"
+        python = venv_python(venv)
+        cmd = [str(python), str(script), "--audio", src, "--out", str(out), "--model", str(self.settings.get("whisper_model") or "small")]
+        from app.proc import popen
 
-        def on_line(line: str) -> None:
+        proc = popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        assert proc.stdout is not None
+        for line in proc.stdout:
             self.logs.ingest_raw(line, default_source="whisper", job_id=job["id"])
             progress = parse_progress(line)
             if progress is not None:
                 queue.update_progress(job["id"], progress)
-
-        runner.run(script, ["--audio", src, "--out", str(out)], on_line=on_line)
+        proc.wait()
+        if proc.returncode != 0 or not out.is_file():
+            raise RuntimeError("Whisper transcription failed.")
         return [str(out)]
+
+    def start_comfyui(self) -> dict[str, Any]:
+        if self.comfy.reachable():
+            return {"ok": True, "already_running": True}
+        root = Path(self.settings.get("comfyui_root") or "")
+        bat = root / "Start-ComfyUI.bat"
+        if not bat.is_file():
+            nested = root / "ComfyUI" / "Start-ComfyUI.bat"
+            bat = nested if nested.is_file() else bat
+        if not bat.is_file():
+            raise RuntimeError(f"Start-ComfyUI.bat was not found under {root or '(ComfyUI folder not set)'}.")
+        proc_popen(["cmd", "/c", str(bat)], cwd=str(bat.parent))
+        self.logs.emit("Starting ComfyUI", source="comfy")
+        return {"ok": True, "started": str(bat)}
+
+    def list_voice_refs(self) -> list[dict[str, Any]]:
+        root = Path(self.settings.get("f5_tts_venv") or "")
+        ref = root / "ref"
+        options = [
+            {"id": "current", "label": "Newer voice reference (Dec 2)", "wav": str(ref / "ref_main.wav"), "txt": str(ref / "corey_ref_seg.txt")},
+            {"id": "previous", "label": "Original voice (Nov 27)", "wav": str(ref / "backup_20261202" / "ref_main.wav"), "txt": str(ref / "backup_20261202" / "corey_ref_seg.txt")},
+        ]
+        for item in options:
+            item["available"] = Path(item["wav"]).is_file() and Path(item["txt"]).is_file()
+        return options
 
     def _record_asset(self, job: dict[str, Any], path: str) -> None:
         settings = job.get("settings") or {}

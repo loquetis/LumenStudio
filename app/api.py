@@ -188,6 +188,17 @@ def create_app(studio: Studio) -> FastAPI:
     def gen_upscale(body: dict[str, Any]) -> dict[str, Any]:
         return studio.upscale(**body)
 
+    @app.get("/api/voices")
+    def voices() -> dict[str, Any]:
+        return {"voices": studio.list_voice_refs()}
+
+    @app.post("/api/comfy/start")
+    def start_comfy() -> dict[str, Any]:
+        try:
+            return studio.start_comfyui()
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+
     @app.post("/api/assistant")
     def assistant(body: dict[str, Any]) -> dict[str, Any]:
         return studio.assistant(str(body.get("task") or "prompt"), str(body.get("text") or ""), body.get("model"))

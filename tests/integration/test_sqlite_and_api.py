@@ -21,7 +21,7 @@ def test_api_health_and_generate(tmp_path):
     health = client.get("/api/health").json()
     assert health["version"] == __version__
     about = client.get("/api/about").json()
-    assert about["version"] == "1.0.0"
+    assert about["version"] == "1.0.1"
     job = client.post("/api/generate/image", json={"prompt": "a red cube", "model": "flux2-klein", "width": 512, "height": 512, "steps": 4, "count": 1}).json()
     assert job["id"]
     result = studio.wait(job, timeout=20)

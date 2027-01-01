@@ -57,6 +57,9 @@ DEFAULTS: dict[str, Any] = {
     "demo_mode": False,
     "user_name": "Corey",
     "advanced_open": {},
+    "voice_ref": "current",
+    "voice_ref_wav": "",
+    "voice_ref_txt": "",
 }
 
 
@@ -67,7 +70,7 @@ SUGGESTED_PATHS: dict[str, str] = {
     "f5_tts_venv": r"C:\Users\corey\workspace\voice-clone",
     "voxcpm2_venv": r"C:\Users\corey\workspace\voxcpm2-tts",
     "qwen3_tts_venv": r"C:\Users\corey\workspace\qwen3-tts",
-    "whisper_venv": r"C:\Users\corey\buildtools\whisper-venv",
+    "whisper_venv": r"C:\Users\corey\workspace\buildtools\whisper-venv",
     "lmstudio_models": r"D:\LM Studio Models",
 }
 

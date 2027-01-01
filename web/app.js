@@ -257,7 +257,10 @@ function musicForm() {
         ${field("Language", `<input id="mus-lang" type="text" value="en" />`)}
         ${field("Sampler / steps / CFG", `<input id="mus-sampler" type="text" value="euler / 8 / 1.0" />`)}
         ${field("Seed", `<input id="mus-seed" type="number" value="-1" />`)}
-        ${field("Voice reference", `<input id="mus-ref" type="text" placeholder="path to reference wav" />`)}
+        ${field("Voice reference", `<select id="mus-ref">
+          <option value="current">Newer voice reference (Dec 2)</option>
+          <option value="previous">Original voice (Nov 27)</option>
+        </select>`)}
         ${field("Loudness LUFS", `<input id="mus-lufs" type="number" value="-14" />`)}
       </details>
       <div class="row">
@@ -389,7 +392,10 @@ function settingsScreen() {
       <label><input id="set-mock" type="checkbox" ${s.mock_engines ? "checked" : ""} /> Mock engines (no GPU)</label>
       <label><input id="set-lowvram" type="checkbox" ${s.low_vram ? "checked" : ""} /> Low-VRAM mode</label>
       <label><input id="set-warm" type="checkbox" ${s.keep_warm ? "checked" : ""} /> Keep models warm between jobs</label>
-      <div class="row" style="margin-top:12px"><button class="primary" id="btn-save-settings">Save settings</button></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="btn-save-settings">Save settings</button>
+        <button class="ghost" id="btn-start-comfy">Start ComfyUI</button>
+      </div>
       <p class="muted">About ${state.about.name || "Lumen Studio"} ${state.about.version || ""}</p>
     </div>
   `;
@@ -479,6 +485,14 @@ function bindScreen() {
   $("#btn-pause")?.addEventListener("click", togglePause);
   $("#btn-export-logs")?.addEventListener("click", exportLogs);
   $("#btn-save-settings")?.addEventListener("click", saveSettings);
+  $("#btn-start-comfy")?.addEventListener("click", async () => {
+    try {
+      await api("/api/comfy/start", { method: "POST", body: "{}" });
+      alert("ComfyUI start requested.");
+    } catch (err) {
+      alert(String(err.message || err));
+    }
+  });
   $("#model-filter")?.addEventListener("change", refreshModels);
   $("#model-search")?.addEventListener("input", refreshModels);
   $("#lib-search")?.addEventListener("input", async (e) => {
@@ -563,7 +577,7 @@ async function makeMusic() {
 async function makeVoice() {
   await api("/api/generate/voice", {
     method: "POST",
-    body: JSON.stringify({ engine: "f5-tts", model: "f5-tts", text: $("#mus-lyrics")?.value || "Hello from Lumen Studio", length: 8 }),
+    body: JSON.stringify({ engine: "f5-tts", model: "f5-tts", text: $("#mus-lyrics")?.value || "Hello from Lumen Studio", length: 8, voice_ref: $("#mus-ref")?.value || "current" }),
   });
   setScreen("queue");
 }
