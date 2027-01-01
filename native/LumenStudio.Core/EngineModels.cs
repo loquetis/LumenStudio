@@ -29,6 +29,7 @@ public sealed class JobDto
     [JsonPropertyName("elapsed_seconds")] public double ElapsedSeconds { get; set; }
     [JsonPropertyName("remaining_seconds")] public double RemainingSeconds { get; set; }
     [JsonPropertyName("parent_id")] public int? ParentId { get; set; }
+    [JsonPropertyName("started_at")] public double? StartedAt { get; set; }
     [JsonPropertyName("output_paths")] public List<string> OutputPaths { get; set; } = new();
     [JsonPropertyName("stage_message")] public string? StageMessage { get; set; }
     public string? Error { get; set; }
@@ -52,6 +53,18 @@ public sealed class AssetDto
     public string? Label { get; set; }
     [JsonPropertyName("media_kind")] public string? MediaKind { get; set; }
     public int? Seed { get; set; }
+    [JsonPropertyName("project_id")] public int? ProjectId { get; set; }
+    [JsonPropertyName("created_at")] public double CreatedAt { get; set; }
+}
+
+public sealed class SceneDraft
+{
+    public string Id { get; set; } = "";
+    public string Heading { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string VisualPrompt { get; set; } = "";
+    public double Duration { get; set; } = 4;
+    public string OnScreenText { get; set; } = "";
 }
 
 public sealed class ModelDto

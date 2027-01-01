@@ -34,9 +34,17 @@ class LMStudioClient:
         payload = {"model": model, "messages": messages, "temperature": 0.7}
         with httpx.Client(timeout=self.timeout) as client:
             response = client.post(f"{self.base_url}/v1/chat/completions", json=payload)
+            if response.status_code == 400:
+                self._load_configured_model(model)
+                response = client.post(f"{self.base_url}/v1/chat/completions", json=payload)
             response.raise_for_status()
             data = response.json()
             return data["choices"][0]["message"]["content"]
+
+    def _load_configured_model(self, model: str) -> None:
+        from app.proc import run as proc_run
+
+        proc_run(["lms", "load", model, "-y"], timeout=120, capture_output=True, text=True)
 
     def unload(self, model: str | None = None) -> None:
         with httpx.Client(timeout=10.0) as client:

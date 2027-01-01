@@ -13,7 +13,7 @@ public class EngineClientTests
         var client = new EngineClient("http://127.0.0.1:9", "secret-token", handler);
         var health = await client.HealthAsync();
         Assert.NotNull(health);
-        Assert.Equal("2.0.0", health!.Version);
+        Assert.Equal("2.0.1", health!.Version);
         Assert.Equal("secret-token", handler.LastToken);
         Assert.Contains("token=secret-token", client.MediaUrl(@"C:\out\fox.png"));
     }
@@ -39,7 +39,7 @@ public class EngineClientTests
             var path = request.RequestUri!.AbsolutePath;
             var json = path switch
             {
-                "/api/health" => """{"ok":true,"version":"2.0.0","name":"Lumen Studio"}""",
+                "/api/health" => """{"ok":true,"version":"2.0.1","name":"Lumen Studio"}""",
                 "/api/jobs" => """{"paused":false,"queued_count":0,"running":{"id":1,"title":"Image","status":"running","progress":0.5,"elapsed_seconds":12,"remaining_seconds":8,"estimate_seconds":20,"output_paths":[]},"jobs":[]}""",
                 _ => """{"ok":true}""",
             };

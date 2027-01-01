@@ -299,6 +299,7 @@ class Studio:
             elif self.mock:
                 outputs = self._run_mock(queue, job)
             else:
+                self._ensure_engines(kind)
                 if not self._engine_ready(kind):
                     raise RuntimeError(self._engine_missing_message(kind))
                 outputs = self._run_real(queue, job)
@@ -315,6 +316,34 @@ class Studio:
             queue.fail(job_id, str(exc))
         finally:
             self.arbiter.release(str(job_id), keep_warm=bool(self.settings.get("keep_warm")))
+
+    def _ensure_engines(self, kind: str) -> None:
+        if kind in {"image", "video", "music", "upscale", "sfx", "autovideo"} and not self.comfy.reachable():
+            try:
+                self.start_comfyui()
+                self._wait_for(self.comfy.reachable, "ComfyUI")
+            except Exception as exc:
+                self.logs.emit(f"ComfyUI auto-start failed: {exc}", source="comfy", level="warning")
+        if kind == "autovideo" and not self.lmstudio.reachable():
+            self._load_lmstudio_model()
+
+    def _wait_for(self, ready, label: str, seconds: float = 45.0) -> None:
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if ready():
+                return
+            time.sleep(0.4)
+        self.logs.emit(f"{label} did not become ready", source="app", level="warning")
+
+    def _load_lmstudio_model(self) -> None:
+        model = str(self.settings.get("lmstudio_model") or "gemma-4-e4b")
+        try:
+            from app.proc import run as proc_run
+
+            proc_run(["lms", "load", model, "-y"], timeout=120, capture_output=True, text=True)
+            self.logs.emit(f"Loaded LM Studio model {model}", source="lmstudio")
+        except Exception as exc:
+            self.logs.emit(f"lms load failed: {exc}", source="lmstudio", level="warning")
 
     def _engine_ready(self, kind: str) -> bool:
         if kind in {"image", "video", "music", "upscale", "sfx"}:
@@ -587,7 +616,11 @@ class Studio:
         if not script.is_file():
             raise RuntimeError(f"Whisper script was not found at {script}.")
         python = venv_python(venv)
-        cmd = [str(python), str(script), "--audio", src, "--out", str(out), "--model", str(self.settings.get("whisper_model") or "small")]
+        model_name = str(settings.get("model") or settings.get("whisper_model") or self.settings.get("whisper_model") or "small")
+        cmd = [str(python), str(script), "--audio", src, "--out", str(out), "--model", model_name]
+        language = str(settings.get("language") or "").strip()
+        if language:
+            cmd += ["--language", language]
         from app.proc import popen
 
         proc = popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -746,7 +779,11 @@ class Studio:
             return {"text": suggestion, "model": model, "mock": True}
         self.arbiter.prepare("lmstudio", "llm")
         try:
-            result = self.lmstudio.complete(text, model=model, system=system)
+            try:
+                result = self.lmstudio.complete(text, model=model, system=system)
+            except Exception:
+                self._load_lmstudio_model()
+                result = self.lmstudio.complete(text, model=model, system=system)
             return {"text": result, "model": model, "mock": False}
         finally:
             self.arbiter.release("llm", keep_warm=False)

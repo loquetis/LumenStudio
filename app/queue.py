@@ -344,8 +344,28 @@ class JobQueue:
             if job.get("gpu"):
                 self.gpu.release(str(job_id))
             self._persist(job)
+            if not job.get("parent_id"):
+                self._block_children(job_id, "blocked")
             if self.logs:
                 self.logs.emit(error, source="app", level="error", job_id=job_id)
+
+    def requeue_blocked_children(self, parent_id: int) -> None:
+        with self._lock:
+            for child in self._jobs.values():
+                if child.get("parent_id") == parent_id and child.get("status") in {"blocked", "failed", "cancelled"}:
+                    child["status"] = "queued"
+                    child["error"] = None
+                    self._persist(child)
+
+    def _block_children(self, parent_id: int, status: str) -> None:
+        for child in self._jobs.values():
+            if child.get("parent_id") != parent_id:
+                continue
+            if child.get("status") in {"queued", "running", "paused"}:
+                child["status"] = status
+                child["remaining_seconds"] = 0.0
+                child["error"] = child.get("error") or "Parent job stopped before this step ran."
+                self._persist(child)
 
     def cancel(self, job_id: int) -> None:
         with self._lock:
@@ -363,6 +383,8 @@ class JobQueue:
             if job.get("gpu"):
                 self.gpu.release(str(job_id))
             self._persist(job)
+            if not job.get("parent_id"):
+                self._block_children(job_id, "blocked")
             if self.logs:
                 self.logs.emit(f"job {job_id} cancelled", source="app", job_id=job_id)
 
@@ -432,7 +454,7 @@ class JobQueue:
     def snapshot(self) -> dict[str, Any]:
         jobs = self.list_jobs()
         running = next((j for j in jobs if j["status"] in {"running", "paused"}), None)
-        queued = [j for j in jobs if j["status"] == "queued"]
+        queued = [j for j in jobs if j["status"] == "queued" and not j.get("parent_id")]
         return {
             "paused": self.paused,
             "jobs": jobs,

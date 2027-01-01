@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using LumenStudio.Core;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
 
 namespace LumenStudio.App;
 
@@ -20,6 +22,7 @@ public partial class App : Application
         DataDir = ArgValue(e.Args, "--data-dir")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumenStudio");
         Directory.CreateDirectory(DataDir);
+        ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica);
 
         var window = new MainWindow();
         MainWindow = window;
@@ -31,6 +34,7 @@ public partial class App : Application
             ViewModel.Client = new EngineClient(Supervisor.BaseUrl!, Supervisor.Token!);
             var health = await ViewModel.Client.HealthAsync();
             ViewModel.Version = health?.Version ?? ReadVersion();
+            if (string.IsNullOrWhiteSpace(ViewModel.Version)) ViewModel.Version = "2.0.1";
             ViewModel.StatusText = $"Engine {ViewModel.Version} ready";
             Supervisor.Crashed += async () =>
             {
@@ -52,7 +56,7 @@ public partial class App : Application
                 Shutdown(1);
                 return;
             }
-            MessageBox.Show(ex.Message, "Lumen Studio", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(ex.Message, "Lumen Studio", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
     }
 
@@ -128,7 +132,7 @@ public partial class App : Application
     private static string ReadVersion()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "VERSION");
-        return File.Exists(path) ? File.ReadAllText(path).Trim() : "2.0.0";
+        return File.Exists(path) ? File.ReadAllText(path).Trim() : "2.0.1";
     }
 
     private static string? ArgValue(string[] args, string name)

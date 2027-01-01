@@ -141,6 +141,7 @@ class AutoVideoPipeline:
         settings["approved"] = True
         job["settings"] = settings
         self.studio.queue._persist(job)
+        self.studio.queue.requeue_blocked_children(job_id)
         return self.studio.queue.get(job_id)
 
     def _ensure_children(self, queue: Any, job: dict[str, Any]) -> dict[str, int]:

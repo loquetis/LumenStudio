@@ -5,19 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.studio import Studio
 from app.version import APP_NAME, __version__
-
-
-WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
 class UTF8JSONResponse(JSONResponse):
@@ -349,15 +344,5 @@ def create_app(studio: Studio) -> FastAPI:
     def shutdown() -> dict[str, Any]:
         studio.stop()
         return {"ok": True}
-
-    # The HTML UI is not served. It remains on disk only when LUMEN_WEB_UI=1 for local debugging.
-    if os.environ.get("LUMEN_WEB_UI") == "1" and WEB_DIR.exists():
-        app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
-
-        @app.get("/")
-        def index() -> HTMLResponse:
-            html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-            html = html.replace("{{VERSION}}", __version__)
-            return HTMLResponse(html)
 
     return app
