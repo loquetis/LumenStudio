@@ -80,6 +80,13 @@ def main() -> int:
             page.locator('.nav[data-screen="home"]').click()
             page.wait_for_timeout(300)
             page.screenshot(path=str(OUT / "home-light.png"), full_page=False)
+            page.locator('.nav[data-screen="library"]').click()
+            page.wait_for_timeout(300)
+            card = page.locator("[data-view]").first
+            if card.count():
+                card.click()
+                page.wait_for_timeout(400)
+                page.screenshot(path=str(OUT / "viewer.png"), full_page=False)
             browser.close()
     finally:
         proc.terminate()

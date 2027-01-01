@@ -79,5 +79,5 @@ def test_media_forbidden(tmp_path):
     studio = Studio(data_dir=tmp_path / "data", mock=True)
     client = TestClient(create_app(studio))
     response = client.get("/api/media", params={"path": "/etc/passwd"})
-    assert response.status_code in {403, 404}
+    assert response.status_code == 404
     studio.stop()

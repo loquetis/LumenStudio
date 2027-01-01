@@ -31,5 +31,5 @@ jobs:
       - name: Upload portable build
         uses: actions/upload-artifact@v4
         with:
-          name: LumenStudio-1.0.3-win-x64
-          path: dist/LumenStudio-1.0.3-win-x64*
+          name: LumenStudio-1.0.4-win-x64
+          path: dist/LumenStudio-1.0.4-win-x64*

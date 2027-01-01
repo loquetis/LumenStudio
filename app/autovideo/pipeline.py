@@ -97,6 +97,10 @@ class AutoVideoPipeline:
         thumb = self.project_dir(job) / "thumb.png"
         if thumb.is_file():
             outputs.append(str(thumb))
+        for name in ("title.txt", "description.txt", "tags.txt", "script.txt", "captions.srt"):
+            meta = self.project_dir(job) / name
+            if meta.is_file():
+                outputs.append(str(meta))
         return outputs
 
     def approve(self, job_id: int, plan: dict[str, Any] | None = None) -> dict[str, Any]:

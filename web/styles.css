@@ -149,6 +149,24 @@ html[data-theme="light"] .log { background: #11131a; }
 .modal-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
+.viewer {
+  position: fixed; inset: 0; background: rgba(6,7,12,.92); z-index: 40;
+  display: grid; grid-template-rows: auto 1fr auto auto; padding: 16px 20px; gap: 10px;
+}
+.viewer-bar, .viewer-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.viewer-bar strong { flex: 1; }
+.viewer-stage {
+  min-height: 0; display: grid; place-items: center; overflow: hidden;
+  background: #090a10; border: 1px solid var(--line); border-radius: 14px; position: relative;
+}
+.viewer-stage img.viewer-image { max-width: 100%; max-height: 100%; cursor: grab; transform-origin: center center; }
+.viewer-stage img.viewer-image.actual { max-width: none; max-height: none; }
+.viewer-stage video, .viewer-stage audio { width: min(960px, 100%); }
+.viewer-text { width: min(860px, 100%); max-height: 100%; overflow: auto; white-space: pre-wrap; padding: 18px; font-family: var(--mono); }
+.viewer-meta { color: var(--muted); font-size: 13px; }
+.thumb { width: 100%; height: 140px; object-fit: cover; border-radius: 10px; margin-top: 8px; background: var(--surface-2); cursor: pointer; }
+.card[data-view], .project-card[data-view], .preview[data-view] { cursor: pointer; }
+
 .project-card { display: grid; grid-template-columns: 88px 1fr; gap: 12px; padding: 12px; }
 .project-card img { width: 88px; height: 64px; object-fit: cover; border-radius: 10px; }
 .muted { color: var(--muted); }

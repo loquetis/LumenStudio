@@ -54,6 +54,30 @@ function mediaUrl(path) {
   return `/api/media?path=${encodeURIComponent(path)}`;
 }
 
+function thumbUrl(path) {
+  return `/api/thumb?path=${encodeURIComponent(path)}`;
+}
+
+function assetKind(asset) {
+  if (asset?.media_kind) return asset.media_kind;
+  const path = String(asset?.path || asset || "").toLowerCase();
+  if (/\.(png|jpe?g|webp|gif|bmp)$/.test(path)) return "image";
+  if (/\.(mp4|webm|mov|mkv)$/.test(path)) return "video";
+  if (/\.(wav|mp3|flac|ogg|m4a)$/.test(path)) return "audio";
+  if (/\.(txt|srt|json|md|vtt)$/.test(path)) return "text";
+  return asset?.kind || "file";
+}
+
+function viewAttrs(asset, listName) {
+  const path = asset.path || asset;
+  return `data-view="${encodeURIComponent(path)}" data-view-list="${listName || "library"}"`;
+}
+
+function thumbTag(asset) {
+  const path = asset.path || asset;
+  return `<img class="thumb" src="${thumbUrl(path)}" alt="" />`;
+}
+
 function greeting() {
   const hour = new Date().getHours();
   if (hour < 12) return "Good morning";
@@ -96,12 +120,17 @@ function renderHome() {
     ["Upscale", "RealESRGAN x4", "image", "seconds"],
   ];
   const projects = (d.projects || []).map((p) => {
-    const thumb = (p.assets && p.assets[0] && p.assets[0].path) ? mediaUrl(p.assets[0].path) : "";
-    return `<div class="card project-card">
-      ${thumb ? `<img src="${thumb}" alt="" />` : `<div class="preview"></div>`}
+    const asset = (p.assets && p.assets[0]) || null;
+    return `<div class="card project-card" ${asset ? viewAttrs(asset, "home") : ""}>
+      ${asset ? `<img src="${thumbUrl(asset.path)}" alt="" />` : `<div class="preview"></div>`}
       <div><strong>${p.name}</strong><div class="muted">${p.kind} · ${p.asset_count || 0} assets</div></div>
     </div>`;
   }).join("");
+  const recent = (d.recent_assets || state.assets || []).slice(0, 6).map((asset) => `
+    <div class="card panel" ${viewAttrs(asset, "home")}>
+      <div class="muted">${assetKind(asset)} · ${asset.model || ""}</div>
+      ${thumbTag(asset)}
+    </div>`).join("");
   return `
     <h1>${greeting()}, ${name}</h1>
     <div class="sub">GPU ${gpu.vram_used_gb ?? "—"} / ${gpu.vram_total_gb ?? "—"} GB</div>
@@ -113,6 +142,8 @@ function renderHome() {
           <p class="mono">${eta}</p>
         </div>`).join("")}
     </div>
+    <h2 style="margin-top:22px">Recent outputs</h2>
+    <div class="grid-3">${recent || `<div class="muted">Finished images, clips and audio appear here.</div>`}</div>
     <h2 style="margin-top:22px">Continue working</h2>
     <div class="grid-3">${projects || `<div class="muted">No projects yet.</div>`}</div>
     <p class="muted" style="margin-top:18px">Recent: ${d.counts?.images || 0} images, ${d.counts?.videos || 0} clips, ${d.counts?.songs || 0} songs</p>
@@ -127,8 +158,8 @@ function imageForm() {
     </div>
     <div class="grid-2">
       <div>
-        <div class="preview" id="image-preview">${state.preview ? `<img src="${mediaUrl(state.preview)}" alt="preview" />` : `<span class="muted">Preview canvas</span>`}</div>
-        <div class="filmstrip" id="filmstrip">${state.filmstrip.map((p) => `<img src="${mediaUrl(p)}" data-preview="${p}" alt="" />`).join("")}</div>
+        <div class="preview" id="image-preview" ${state.preview ? viewAttrs({ path: state.preview }, "image") : ""}>${state.preview ? `<img src="${mediaUrl(state.preview)}" alt="preview" />` : `<span class="muted">Preview canvas</span>`}</div>
+        <div class="filmstrip" id="filmstrip">${state.filmstrip.map((p) => `<img src="${thumbUrl(p)}" data-preview="${p}" ${viewAttrs({ path: p }, "image")} alt="" />`).join("")}</div>
         <div class="row" style="margin-top:14px">
           <button class="primary" id="btn-generate-image">Generate</button>
           <span class="muted mono" id="image-estimate">${est}</span>
@@ -220,7 +251,7 @@ function autovideoScreen() {
         </div>
       </div>
       <div>
-        <div class="preview">${state.autoVideo ? `<video src="${mediaUrl(state.autoVideo)}" controls></video>` : `<span class="muted">Finished video appears here</span>`}</div>
+        <div class="preview" ${state.autoVideo ? viewAttrs({ path: state.autoVideo }, "autovideo") : ""}>${state.autoVideo ? `<img class="thumb" src="${thumbUrl(state.autoVideo)}" alt="Auto Video preview" />` : `<span class="muted">Finished video appears here</span>`}</div>
         <div id="av-review" style="margin-top:12px">${scenes || `<p class="muted">The editable script review appears here after the LLM writes the plan.</p>`}</div>
       </div>
     </div>
@@ -234,7 +265,7 @@ function videoForm() {
     </div>
     <div class="grid-2">
       <div>
-        <div class="preview">${state.preview && state.preview.endsWith(".mp4") ? `<video src="${mediaUrl(state.preview)}" controls></video>` : `<span class="muted">Video preview</span>`}</div>
+        <div class="preview" ${state.preview && String(state.preview).endsWith(".mp4") ? viewAttrs({ path: state.preview }, "video") : ""}>${state.preview && String(state.preview).endsWith(".mp4") ? `<img class="thumb" src="${thumbUrl(state.preview)}" alt="Video preview" />` : `<span class="muted">Video preview</span>`}</div>
         <div class="panel" style="margin-top:12px">
           <strong>Timeline</strong>
           <div class="muted">V1 · clip A · clip B · still + Ken Burns</div>
@@ -329,9 +360,9 @@ function musicForm() {
       </div>
     </div>
     <div style="margin-top:16px">
-      ${takes.map((t, i) => `<div class="card panel"><strong>Take ${i + 1}</strong><div class="wave"></div>
-        <div class="row"><audio src="${mediaUrl(t.path)}" controls></audio>
-        <a class="ghost" href="${mediaUrl(t.path)}" download>WAV</a></div></div>`).join("") || `<p class="muted">Takes appear here after a job finishes.</p>`}
+      ${takes.map((t, i) => `<div class="card panel" ${viewAttrs(t, "music")}><strong>Take ${i + 1}</strong>
+        ${thumbTag(t)}
+        <div class="muted">${t.prompt || t.path}</div></div>`).join("") || `<p class="muted">Takes appear here after a job finishes.</p>`}
     </div>
   `;
 }
@@ -394,8 +425,10 @@ function queueScreen() {
       return `<div class="card panel"><strong>${j.title}</strong><div class="muted">queued · est. ~${hms(j.estimate_seconds)}</div>
         <button class="ghost" data-cancel="${j.id}">Cancel</button></div>`;
     }
-    return `<div class="card panel"><strong>${j.status} · ${j.title}</strong>
+    const output = (j.output_paths || [])[0];
+    return `<div class="card panel" ${output ? viewAttrs({ path: output }, "queue") : ""}><strong>${j.status} · ${j.title}</strong>
       <div class="muted">took ${hms(j.elapsed_seconds)} (est. ${hms(j.estimate_seconds)})</div>
+      ${output ? thumbTag({ path: output }) : ""}
       ${j.status !== "done" ? `<button class="ghost" data-retry="${j.id}">Retry</button>` : ""}</div>`;
   }).join("");
   return `
@@ -461,17 +494,22 @@ function settingsScreen() {
 }
 
 function projectsScreen() {
-  return `<h1>Projects</h1><div class="grid-3">${(state.projects || []).map((p) => `
-    <div class="card panel"><strong>${p.name}</strong><div class="muted">${p.kind} · ${p.asset_count || 0} assets</div></div>`).join("")}</div>`;
+  return `<h1>Projects</h1><div class="grid-3">${(state.projects || []).map((p) => {
+    const asset = (p.assets && p.assets[0]) || null;
+    return `<div class="card panel" ${asset ? viewAttrs(asset, "projects") : ""}>
+      <strong>${p.name}</strong><div class="muted">${p.kind} · ${p.asset_count || 0} assets</div>
+      ${asset ? thumbTag(asset) : ""}
+    </div>`;
+  }).join("")}</div>`;
 }
 
 function libraryScreen() {
   return `<h1>Library</h1>
     <input id="lib-search" type="search" placeholder="Search prompt, model, path" />
     <div class="grid-3" style="margin-top:12px">${(state.assets || []).map((a) => `
-      <div class="card panel"><div class="muted">${a.kind} · ${a.model || ""}</div>
+      <div class="card panel" ${viewAttrs(a, "library")}><div class="muted">${assetKind(a)} · ${a.model || ""}</div>
       <div>${a.prompt || a.path}</div>
-      ${a.kind === "image" ? `<img src="${mediaUrl(a.path)}" alt="" style="width:100%;border-radius:10px;margin-top:8px" />` : ""}
+      ${thumbTag(a)}
       <button class="ghost" data-reuse="${a.id}">Reuse settings</button></div>`).join("")}</div>`;
 }
 
@@ -547,6 +585,11 @@ function bindScreen() {
   $("#btn-pause")?.addEventListener("click", togglePause);
   $("#btn-export-logs")?.addEventListener("click", exportLogs);
   $("#btn-save-settings")?.addEventListener("click", saveSettings);
+  bindViewerCards();
+  $$("[data-reuse]").forEach((btn) => btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    reuseAsset(Number(btn.dataset.reuse));
+  }));
   $("#btn-start-comfy")?.addEventListener("click", async () => {
     try {
       await api("/api/comfy/start", { method: "POST", body: "{}" });
@@ -941,6 +984,18 @@ function bindChrome() {
     if (e.key === "Escape") {
       $("#palette").classList.add("hidden");
       $("#modal").classList.add("hidden");
+      closeViewer();
+    }
+    if (!$("#viewer").classList.contains("hidden") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      stepViewer(e.key === "ArrowRight" ? 1 : -1);
+    }
+    if (!$("#viewer").classList.contains("hidden") && e.key === " " && viewerState.kind === "video") {
+      const video = $("#viewer-video");
+      if (video) {
+        e.preventDefault();
+        video.paused ? video.play() : video.pause();
+      }
     }
   });
 }
@@ -1040,8 +1095,193 @@ function connectEvents() {
   };
 }
 
+const viewerState = { items: [], index: 0, kind: "image", zoom: "fit", scale: 1, x: 0, y: 0 };
+
+function viewerItems(listName) {
+  if (listName === "queue") {
+    return (state.jobs || []).filter((j) => j.status === "done" && (j.output_paths || [])[0]).map((j) => ({
+      path: j.output_paths[0],
+      prompt: j.title,
+      model: j.model,
+      kind: j.kind,
+      elapsed_seconds: j.elapsed_seconds,
+      settings: j.settings || {},
+    }));
+  }
+  if (listName === "home") {
+    const recent = state.dashboard?.recent_assets || state.assets || [];
+    const projectAssets = (state.projects || []).flatMap((p) => p.assets || []);
+    const seen = new Set();
+    return [...recent, ...projectAssets].filter((asset) => {
+      if (!asset?.path || seen.has(asset.path)) return false;
+      seen.add(asset.path);
+      return true;
+    });
+  }
+  if (listName === "projects") return (state.projects || []).flatMap((p) => p.assets || []);
+  if (listName === "image") return (state.assets || []).filter((a) => assetKind(a) === "image");
+  if (listName === "video") return (state.assets || []).filter((a) => assetKind(a) === "video");
+  if (listName === "music") return (state.assets || []).filter((a) => ["audio", "music", "voice"].includes(assetKind(a)) || ["music", "voice", "audio"].includes(a.kind));
+  if (listName === "autovideo") return (state.assets || []).filter((a) => String(a.path || "").includes("autovideo") || assetKind(a) === "video");
+  return state.assets || [];
+}
+
+function bindViewerCards() {
+  $$("[data-view]").forEach((el) => el.addEventListener("click", (e) => {
+    if (e.target.closest("button, a, input, textarea, select")) return;
+    openViewer(decodeURIComponent(el.dataset.view), el.dataset.viewList || "library");
+  }));
+}
+
+function closeViewer() {
+  const viewer = $("#viewer");
+  if (!viewer) return;
+  viewer.classList.add("hidden");
+  $("#viewer-stage").innerHTML = "";
+}
+
+function stepViewer(delta) {
+  if (!viewerState.items.length) return;
+  viewerState.index = (viewerState.index + delta + viewerState.items.length) % viewerState.items.length;
+  showViewerItem();
+}
+
+async function openViewer(path, listName) {
+  const items = viewerItems(listName);
+  const index = Math.max(0, items.findIndex((item) => item.path === path));
+  viewerState.items = items.length ? items : [{ path }];
+  viewerState.index = index >= 0 ? index : 0;
+  if (!items.find((item) => item.path === path)) viewerState.items = [{ path }, ...viewerState.items];
+  $("#viewer").classList.remove("hidden");
+  await showViewerItem();
+}
+
+async function showViewerItem() {
+  const item = viewerState.items[viewerState.index] || {};
+  const path = item.path;
+  const kind = assetKind(item);
+  viewerState.kind = kind;
+  viewerState.zoom = "fit";
+  viewerState.scale = 1;
+  viewerState.x = 0;
+  viewerState.y = 0;
+  $("#viewer-title").textContent = item.prompt || path.split(/[\\/]/).pop();
+  const settings = typeof item.settings === "string" ? JSON.parse(item.settings || "{}") : (item.settings || {});
+  $("#viewer-meta").textContent = [
+    item.prompt || settings.prompt || "",
+    item.model || settings.model || "",
+    item.seed != null ? `seed ${item.seed}` : "",
+    settings.width && settings.height ? `${settings.width}×${settings.height}` : "",
+    item.elapsed_seconds ? `${Number(item.elapsed_seconds).toFixed(1)} s` : "",
+    path,
+  ].filter(Boolean).join(" · ");
+  const stage = $("#viewer-stage");
+  if (kind === "image") {
+    stage.innerHTML = `<img class="viewer-image" id="viewer-image" src="${mediaUrl(path)}" alt="" />`;
+    bindImageViewer();
+  } else if (kind === "video") {
+    stage.innerHTML = `<video id="viewer-video" src="${mediaUrl(path)}" controls></video>
+      <div class="row"><button class="ghost" id="viewer-step" type="button">Frame step</button>
+      <label><input id="viewer-loop" type="checkbox" /> Loop</label>
+      <button class="ghost" id="viewer-full" type="button">Fullscreen</button></div>`;
+    $("#viewer-step")?.addEventListener("click", () => {
+      const video = $("#viewer-video");
+      video.pause();
+      video.currentTime = Math.min(video.duration || 0, video.currentTime + 1 / 30);
+    });
+    $("#viewer-loop")?.addEventListener("change", (e) => { $("#viewer-video").loop = e.target.checked; });
+    $("#viewer-full")?.addEventListener("click", () => $("#viewer-video")?.requestFullscreen?.());
+  } else if (kind === "audio") {
+    stage.innerHTML = `<img class="thumb" src="${thumbUrl(path)}" alt="Waveform" />
+      <audio id="viewer-audio" src="${mediaUrl(path)}" controls></audio>
+      <label>Volume <input id="viewer-volume" type="range" min="0" max="1" step="0.05" value="1" /></label>
+      <label><input id="viewer-loop" type="checkbox" /> Loop</label>`;
+    $("#viewer-volume")?.addEventListener("input", (e) => { $("#viewer-audio").volume = Number(e.target.value); });
+    $("#viewer-loop")?.addEventListener("change", (e) => { $("#viewer-audio").loop = e.target.checked; });
+  } else {
+    const data = await api(`/api/assets/text?path=${encodeURIComponent(path)}`);
+    stage.innerHTML = `<pre class="viewer-text" id="viewer-text"></pre><button class="ghost" id="viewer-copy-text" type="button">Copy</button>`;
+    $("#viewer-text").textContent = data.text || "";
+    $("#viewer-copy-text")?.addEventListener("click", () => navigator.clipboard.writeText(data.text || ""));
+  }
+}
+
+function bindImageViewer() {
+  const img = $("#viewer-image");
+  if (!img) return;
+  const apply = () => {
+    img.classList.toggle("actual", viewerState.zoom === "actual");
+    img.style.transform = `translate(${viewerState.x}px, ${viewerState.y}px) scale(${viewerState.scale})`;
+  };
+  img.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    viewerState.zoom = "actual";
+    viewerState.scale = Math.max(0.2, Math.min(8, viewerState.scale + (e.deltaY < 0 ? 0.1 : -0.1)));
+    apply();
+  }, { passive: false });
+  let drag = null;
+  img.addEventListener("pointerdown", (e) => { drag = { x: e.clientX - viewerState.x, y: e.clientY - viewerState.y }; img.setPointerCapture(e.pointerId); });
+  img.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    viewerState.x = e.clientX - drag.x;
+    viewerState.y = e.clientY - drag.y;
+    apply();
+  });
+  img.addEventListener("pointerup", () => { drag = null; });
+  apply();
+}
+
+function currentViewerItem() {
+  return viewerState.items[viewerState.index] || {};
+}
+
+async function reuseAsset(id) {
+  const asset = (state.assets || []).find((item) => Number(item.id) === Number(id)) || currentViewerItem();
+  const settings = typeof asset.settings === "string" ? JSON.parse(asset.settings || "{}") : (asset.settings || {});
+  if (assetKind(asset) === "video") setScreen("video");
+  else if (["audio", "music", "voice"].includes(asset.kind) || assetKind(asset) === "audio") setScreen("music");
+  else setScreen("image");
+  if ($("#img-prompt") && (asset.prompt || settings.prompt)) $("#img-prompt").value = asset.prompt || settings.prompt;
+}
+
+function bindViewerChrome() {
+  $("#viewer-close")?.addEventListener("click", closeViewer);
+  $("#viewer-prev")?.addEventListener("click", () => stepViewer(-1));
+  $("#viewer-next")?.addEventListener("click", () => stepViewer(1));
+  $("#viewer-fit")?.addEventListener("click", () => {
+    viewerState.zoom = "fit";
+    viewerState.scale = 1;
+    viewerState.x = 0;
+    viewerState.y = 0;
+    const img = $("#viewer-image");
+    if (img) {
+      img.classList.remove("actual");
+      img.style.transform = "";
+    }
+  });
+  $("#viewer-100")?.addEventListener("click", () => {
+    viewerState.zoom = "actual";
+    viewerState.scale = 1;
+    const img = $("#viewer-image");
+    if (img) img.classList.add("actual");
+  });
+  $("#viewer-open")?.addEventListener("click", () => api("/api/assets/open", { method: "POST", body: JSON.stringify({ path: currentViewerItem().path, mode: "open" }) }));
+  $("#viewer-folder")?.addEventListener("click", () => api("/api/assets/open", { method: "POST", body: JSON.stringify({ path: currentViewerItem().path, mode: "folder" }) }));
+  $("#viewer-copy")?.addEventListener("click", () => navigator.clipboard.writeText(currentViewerItem().path || ""));
+  $("#viewer-reuse")?.addEventListener("click", () => reuseAsset(currentViewerItem().id));
+  $("#viewer-delete")?.addEventListener("click", async () => {
+    const item = currentViewerItem();
+    if (!item.id || !confirm("Delete this output?")) return;
+    await api("/api/assets/delete", { method: "POST", body: JSON.stringify({ id: item.id }) });
+    closeViewer();
+    await refreshAll();
+    render();
+  });
+}
+
 async function boot() {
   bindChrome();
+  bindViewerChrome();
   await refreshAll();
   render();
   connectEvents();

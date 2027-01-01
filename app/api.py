@@ -260,18 +260,46 @@ def create_app(studio: Studio) -> FastAPI:
 
     @app.get("/api/media")
     def media(path: str = Query(...)) -> FileResponse:
-        target = Path(path)
-        allowed_roots = [
-            studio.output_dir.resolve(),
-            studio.data_dir.resolve(),
-            Path(studio.settings.get("projects_dir") or studio.data_dir).resolve(),
-        ]
-        resolved = target.resolve()
-        if not any(str(resolved).startswith(str(root)) for root in allowed_roots):
-            raise HTTPException(403, "Path is outside the studio folders")
-        if not resolved.exists():
-            raise HTTPException(404, "File not found")
-        return FileResponse(resolved)
+        try:
+            resolved = studio.resolve_asset_path(path)
+        except Exception as exc:
+            status = getattr(exc, "status", 404)
+            raise HTTPException(status, str(exc)) from exc
+        return FileResponse(resolved, headers={"Accept-Ranges": "bytes"})
+
+    @app.get("/api/thumb")
+    def thumb(path: str = Query(...)) -> FileResponse:
+        try:
+            resolved = studio.thumbnail_for(path)
+        except Exception as exc:
+            status = getattr(exc, "status", 404)
+            raise HTTPException(status, str(exc)) from exc
+        return FileResponse(resolved, media_type="image/png")
+
+    @app.get("/api/assets/text")
+    def asset_text(path: str = Query(...)) -> dict[str, Any]:
+        try:
+            resolved = studio.resolve_asset_path(path)
+        except Exception as exc:
+            status = getattr(exc, "status", 404)
+            raise HTTPException(status, str(exc)) from exc
+        return {"path": str(resolved), "text": resolved.read_text(encoding="utf-8", errors="replace")}
+
+    @app.post("/api/assets/open")
+    def asset_open(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return studio.open_asset(str(body.get("path") or ""), str(body.get("mode") or "open"))
+        except Exception as exc:
+            status = getattr(exc, "status", 400)
+            raise HTTPException(status, str(exc)) from exc
+
+    @app.post("/api/assets/delete")
+    def asset_delete(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return studio.delete_asset(int(body.get("id") or 0))
+        except Exception as exc:
+            status = getattr(exc, "status", 400)
+            raise HTTPException(status, str(exc)) from exc
 
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:

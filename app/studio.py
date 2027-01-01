@@ -678,7 +678,47 @@ class Studio:
                 or needle in (r.get("model") or "").lower()
                 or needle in (r.get("path") or "").lower()
             ]
+        from app.viewer import media_kind
+
+        for row in rows:
+            row["media_kind"] = media_kind(row.get("path") or "", str(row.get("kind") or "file"))
         return rows
+
+    def registered_asset_paths(self) -> set[str]:
+        rows = self.db.query("SELECT path FROM assets")
+        return {str(row["path"]) for row in rows if row.get("path")}
+
+    def resolve_asset_path(self, path: str) -> Path:
+        from app.viewer import resolve_registered
+
+        return resolve_registered(path, self.registered_asset_paths())
+
+    def thumbnail_for(self, path: str) -> Path:
+        from app.viewer import ensure_thumbnail
+
+        source = self.resolve_asset_path(path)
+        return ensure_thumbnail(source, self.data_dir / "thumbs", self.ffmpeg)
+
+    def open_asset(self, path: str, mode: str = "open") -> dict[str, Any]:
+        from app.viewer import open_with_default, show_in_folder
+
+        resolved = self.resolve_asset_path(path)
+        if mode == "folder":
+            show_in_folder(resolved)
+        else:
+            open_with_default(resolved)
+        return {"ok": True, "path": str(resolved), "mode": mode}
+
+    def delete_asset(self, asset_id: int) -> dict[str, Any]:
+        row = self.db.query_one("SELECT * FROM assets WHERE id = ?", (asset_id,))
+        if not row:
+            raise RuntimeError("Asset not found")
+        self.db.execute("DELETE FROM assets WHERE id = ?", (asset_id,))
+        path = Path(row["path"])
+        still_used = self.db.query_one("SELECT id FROM assets WHERE path = ?", (str(path),))
+        if path.is_file() and not still_used:
+            path.unlink()
+        return {"ok": True, "id": asset_id}
 
     def assistant(self, task: str, text: str, model: str | None = None) -> dict[str, Any]:
         model = model or self.settings.get("lmstudio_model") or "gemma-4-e4b"

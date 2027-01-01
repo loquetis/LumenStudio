@@ -59,6 +59,26 @@
     <div id="palette-list"></div>
   </div>
 
+  <div id="viewer" class="viewer hidden" role="dialog" aria-label="Output viewer">
+    <div class="viewer-bar">
+      <button class="ghost" id="viewer-prev" type="button">Previous</button>
+      <strong id="viewer-title">Output</strong>
+      <button class="ghost" id="viewer-next" type="button">Next</button>
+      <button class="ghost" id="viewer-close" type="button">Close</button>
+    </div>
+    <div class="viewer-stage" id="viewer-stage"></div>
+    <div class="viewer-meta" id="viewer-meta"></div>
+    <div class="viewer-actions">
+      <button class="ghost" id="viewer-fit" type="button">Fit</button>
+      <button class="ghost" id="viewer-100" type="button">100%</button>
+      <button class="ghost" id="viewer-open" type="button">Open with default app</button>
+      <button class="ghost" id="viewer-folder" type="button">Show in folder</button>
+      <button class="ghost" id="viewer-copy" type="button">Copy path</button>
+      <button class="ghost" id="viewer-reuse" type="button">Reuse settings</button>
+      <button class="danger" id="viewer-delete" type="button">Delete</button>
+    </div>
+  </div>
+
   <div id="modal" class="modal hidden" role="dialog">
     <div class="modal-card">
       <h3 id="modal-title">Confirm</h3>
