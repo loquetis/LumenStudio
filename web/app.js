@@ -1,0 +1,857 @@
+const state = {
+  screen: "home",
+  imageTab: "generate",
+  videoTab: "generate",
+  musicTab: "songs",
+  settings: {},
+  about: {},
+  dashboard: {},
+  models: [],
+  selectedModel: null,
+  jobs: [],
+  logs: [],
+  logSource: "all",
+  projects: [],
+  assets: [],
+  filmstrip: [],
+  preview: null,
+  estimate: null,
+  gpu: {},
+  queue: {},
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || res.statusText);
+  }
+  const type = res.headers.get("content-type") || "";
+  if (type.includes("application/json")) return res.json();
+  return res.text();
+}
+
+function hms(seconds) {
+  if (seconds == null || Number.isNaN(seconds)) return "--:--";
+  const total = Math.max(0, Math.round(Number(seconds)));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function mediaUrl(path) {
+  return `/api/media?path=${encodeURIComponent(path)}`;
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+function setScreen(name) {
+  state.screen = name;
+  $$(".nav").forEach((btn) => btn.classList.toggle("active", btn.dataset.screen === name));
+  render();
+}
+
+function advancedOpen(module) {
+  const map = state.settings.advanced_open || {};
+  return !!map[module];
+}
+
+async function rememberAdvanced(module, open) {
+  const map = { ...(state.settings.advanced_open || {}), [module]: open };
+  state.settings.advanced_open = map;
+  await api("/api/settings", { method: "PUT", body: JSON.stringify({ values: { advanced_open: map } }) });
+}
+
+function field(label, inner) {
+  return `<label class="field">${label}${inner}</label>`;
+}
+
+function renderHome() {
+  const d = state.dashboard;
+  const gpu = d.gpu || state.gpu || {};
+  const name = d.greeting_name || "Corey";
+  const tiles = [
+    ["New image", "Klein, 4 steps", "image", "~14 s"],
+    ["New video", "Wan 2.2 clip", "video", "~6 min"],
+    ["New song", "ACE-Step 1.5", "music", "~1 min 30 s"],
+    ["Voice-over", "F5-TTS clone", "music", "~35 s"],
+    ["Transcribe", "whisper", "music", "faster than realtime"],
+    ["Upscale", "RealESRGAN x4", "image", "seconds"],
+  ];
+  const projects = (d.projects || []).map((p) => {
+    const thumb = (p.assets && p.assets[0] && p.assets[0].path) ? mediaUrl(p.assets[0].path) : "";
+    return `<div class="card project-card">
+      ${thumb ? `<img src="${thumb}" alt="" />` : `<div class="preview"></div>`}
+      <div><strong>${p.name}</strong><div class="muted">${p.kind} · ${p.asset_count || 0} assets</div></div>
+    </div>`;
+  }).join("");
+  return `
+    <h1>${greeting()}, ${name}</h1>
+    <div class="sub">GPU ${gpu.vram_used_gb ?? "—"} / ${gpu.vram_total_gb ?? "—"} GB</div>
+    <div class="grid-3">
+      ${tiles.map(([title, sub, screen, eta]) => `
+        <div class="tile" data-go="${screen}">
+          <h3>${title}</h3>
+          <p>${sub}</p>
+          <p class="mono">${eta}</p>
+        </div>`).join("")}
+    </div>
+    <h2 style="margin-top:22px">Continue working</h2>
+    <div class="grid-3">${projects || `<div class="muted">No projects yet.</div>`}</div>
+    <p class="muted" style="margin-top:18px">Recent: ${d.counts?.images || 0} images, ${d.counts?.videos || 0} clips, ${d.counts?.songs || 0} songs</p>
+  `;
+}
+
+function imageForm() {
+  const est = state.estimate ? `Estimate ${state.estimate.hms} for current settings` : "Estimate —";
+  return `
+    <div class="tabs">
+      ${["generate", "edit", "upscale", "tools"].map((t) => `<button class="tab ${state.imageTab === t ? "active" : ""}" data-image-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
+    </div>
+    <div class="grid-2">
+      <div>
+        <div class="preview" id="image-preview">${state.preview ? `<img src="${mediaUrl(state.preview)}" alt="preview" />` : `<span class="muted">Preview canvas</span>`}</div>
+        <div class="filmstrip" id="filmstrip">${state.filmstrip.map((p) => `<img src="${mediaUrl(p)}" data-preview="${p}" alt="" />`).join("")}</div>
+        <div class="row" style="margin-top:14px">
+          <button class="primary" id="btn-generate-image">Generate</button>
+          <span class="muted mono" id="image-estimate">${est}</span>
+        </div>
+      </div>
+      <div class="panel">
+        ${field("Model", `<select id="img-model">
+          <option value="flux2-klein">FLUX.2 Klein 4B FP8</option>
+          <option value="z-image-turbo">Z-Image Turbo</option>
+          <option value="juggernaut-xi">Juggernaut XI</option>
+          <option value="pony-realism">Pony Realism</option>
+          <option value="flux1-dev-gguf">FLUX.1 Dev GGUF</option>
+        </select>`)}
+        ${field("Prompt", `<textarea id="img-prompt" placeholder="a red fox in snow...">a red fox in snow, cinematic light</textarea>`)}
+        <div class="row"><button class="ghost" id="btn-ai-help">AI help</button></div>
+        ${field("Negative prompt", `<input id="img-negative" type="text" placeholder="optional, SDXL only" />`)}
+        <div class="chips" id="img-size">
+          <button class="chip active" data-w="1024" data-h="1024">1:1</button>
+          <button class="chip" data-w="1280" data-h="736">16:9</button>
+          <button class="chip" data-w="736" data-h="1280">9:16</button>
+        </div>
+        <div class="row">
+          ${field("Seed", `<input id="img-seed" type="number" value="-1" />`)}
+          ${field("Count", `<input id="img-count" type="number" min="1" max="12" value="4" />`)}
+        </div>
+        <div class="row">
+          ${field("Steps", `<input id="img-steps" type="number" value="4" />`)}
+          ${field("Guidance", `<input id="img-guidance" type="number" step="0.1" value="1.0" />`)}
+        </div>
+        <details class="advanced" id="img-advanced" ${advancedOpen("image") ? "open" : ""}>
+          <summary>Advanced</summary>
+          ${field("Sampler", `<select id="img-sampler"><option>euler</option><option>dpmpp_2m</option><option>uni_pc</option></select>`)}
+          ${field("Scheduler", `<select id="img-scheduler"><option>simple</option><option>karras</option><option>normal</option></select>`)}
+          ${field("LoRA stack", `<input id="img-lora" type="text" placeholder="lora name, strength 0.8" />`)}
+          ${field("VAE", `<input id="img-vae" type="text" placeholder="default" />`)}
+          ${field("Clip skip", `<input id="img-clipskip" type="number" value="1" />`)}
+          ${field("Denoise (img2img)", `<input id="img-denoise" type="number" step="0.05" value="0.65" />`)}
+          ${field("Output format", `<select id="img-format"><option>png</option><option>jpg</option><option>webp</option></select>`)}
+          <label><input id="img-lowvram" type="checkbox" /> Low-VRAM mode</label>
+        </details>
+      </div>
+    </div>
+  `;
+}
+
+function videoForm() {
+  return `
+    <div class="tabs">
+      ${["generate", "extend", "upscale", "captions", "timeline"].map((t) => `<button class="tab ${state.videoTab === t ? "active" : ""}" data-video-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
+    </div>
+    <div class="grid-2">
+      <div>
+        <div class="preview">${state.preview && state.preview.endsWith(".mp4") ? `<video src="${mediaUrl(state.preview)}" controls></video>` : `<span class="muted">Video preview</span>`}</div>
+        <div class="panel" style="margin-top:12px">
+          <strong>Timeline</strong>
+          <div class="muted">V1 · clip A · clip B · still + Ken Burns</div>
+          <div class="muted">A1 · narration</div>
+          <div class="muted">A2 · music bed, ducked under voice</div>
+          <div class="muted">T1 · captions</div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="primary" id="btn-generate-video">Generate clip</button>
+          <span class="muted mono" id="video-estimate">${state.estimate ? "Estimate " + state.estimate.hms : "Estimate ~6 min"}</span>
+        </div>
+      </div>
+      <div class="panel">
+        ${field("Model", `<select id="vid-model">
+          <option value="wan-2.2-ti2v-5b">Wan 2.2 TI2V-5B</option>
+          <option value="ltx-video-2b">LTX-Video 2B</option>
+          <option value="framepack">FramePack</option>
+          <option value="ltx-2.5">LTX-2.5</option>
+        </select>`)}
+        ${field("Mode", `<select id="vid-mode"><option>Image to video</option><option>Text to video</option></select>`)}
+        ${field("Start image", `<input id="vid-image" type="text" placeholder="pick, drop, or Library path" />`)}
+        ${field("Prompt", `<textarea id="vid-prompt">a lantern glowing in a pine forest, slow camera push</textarea>`)}
+        <div class="row">
+          ${field("Length (s)", `<input id="vid-length" type="number" value="2" />`)}
+          ${field("Frames", `<input id="vid-frames" type="number" value="49" />`)}
+        </div>
+        ${field("Seed", `<input id="vid-seed" type="number" value="-1" />`)}
+        <details class="advanced" id="vid-advanced" ${advancedOpen("video") ? "open" : ""}>
+          <summary>Advanced</summary>
+          ${field("FPS", `<input id="vid-fps" type="number" value="16" />`)}
+          ${field("Steps", `<input id="vid-steps" type="number" value="20" />`)}
+          ${field("CFG", `<input id="vid-cfg" type="number" value="5" />`)}
+          ${field("Sampler / shift", `<input id="vid-shift" type="text" value="euler / 5" />`)}
+          ${field("Negative prompt", `<input id="vid-neg" type="text" />`)}
+          ${field("FramePack sections", `<input id="vid-sections" type="number" value="6" />`)}
+          <label><input id="vid-audio" type="checkbox" /> LTX-2.5 audio</label>
+          ${field("Codec", `<select id="vid-codec"><option>h264</option><option>hevc</option><option>webm</option></select>`)}
+        </details>
+      </div>
+    </div>
+  `;
+}
+
+function musicForm() {
+  const takes = (state.assets || []).filter((a) => a.kind === "music" || a.kind === "audio" || a.kind === "voice").slice(0, 4);
+  return `
+    <div class="tabs">
+      ${["songs", "instrumental", "sfx", "voice", "transcribe", "edit"].map((t) => `<button class="tab ${state.musicTab === t ? "active" : ""}" data-music-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}
+    </div>
+    <div class="panel">
+      <div class="row">
+        ${field("Model", `<select id="mus-model">
+          <option value="ace-step-1.5-turbo">ACE-Step 1.5 turbo</option>
+          <option value="stable-audio-open">Stable Audio Open</option>
+          <option value="f5-tts">F5-TTS</option>
+          <option value="voxcpm2">VoxCPM2</option>
+          <option value="qwen3-tts">Qwen3-TTS</option>
+        </select>`)}
+        ${field("Length", `<input id="mus-length" type="number" value="60" />`)}
+        ${field("Takes", `<input id="mus-takes" type="number" min="1" max="4" value="3" />`)}
+      </div>
+      <div class="chips" id="mus-styles">
+        ${["Lo-fi", "Ambient", "Cinematic", "Synthwave", "Jazz", "Custom"].map((s, i) => `<button class="chip ${i === 0 ? "active" : ""}" data-style="${s}">${s}</button>`).join("")}
+      </div>
+      ${field("Description", `<input id="mus-desc" type="text" value="warm lo-fi beat with soft piano and rain" />`)}
+      <div class="row">
+        <label><input type="radio" name="vox" id="mus-vocals" checked /> Vocals</label>
+        <label><input type="radio" name="vox" id="mus-inst" /> Instrumental</label>
+        <button class="ghost" id="btn-write-lyrics">Write lyrics</button>
+      </div>
+      ${field("Lyrics", `<textarea id="mus-lyrics">[verse]\nrain on the cabin roof\n[chorus]\nhold the quiet light</textarea>`)}
+      <details class="advanced" id="mus-advanced" ${advancedOpen("music") ? "open" : ""}>
+        <summary>Advanced</summary>
+        ${field("BPM", `<input id="mus-bpm" type="number" value="84" />`)}
+        ${field("Key", `<input id="mus-key" type="text" value="C minor" />`)}
+        ${field("Time signature", `<input id="mus-sig" type="text" value="4/4" />`)}
+        ${field("Language", `<input id="mus-lang" type="text" value="en" />`)}
+        ${field("Sampler / steps / CFG", `<input id="mus-sampler" type="text" value="euler / 8 / 1.0" />`)}
+        ${field("Seed", `<input id="mus-seed" type="number" value="-1" />`)}
+        ${field("Voice reference", `<input id="mus-ref" type="text" placeholder="path to reference wav" />`)}
+        ${field("Loudness LUFS", `<input id="mus-lufs" type="number" value="-14" />`)}
+      </details>
+      <div class="row">
+        <button class="primary" id="btn-make-music">Make music</button>
+        <button class="ghost" id="btn-voice">Generate voice-over</button>
+        <button class="ghost" id="btn-transcribe">Transcribe</button>
+        <span class="muted mono" id="music-estimate">${state.estimate ? "Estimate " + state.estimate.hms : "Estimate ~1 min 30 s for 3 takes"}</span>
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      ${takes.map((t, i) => `<div class="card panel"><strong>Take ${i + 1}</strong><div class="wave"></div>
+        <div class="row"><audio src="${mediaUrl(t.path)}" controls></audio>
+        <a class="ghost" href="${mediaUrl(t.path)}" download>WAV</a></div></div>`).join("") || `<p class="muted">Takes appear here after a job finishes.</p>`}
+    </div>
+  `;
+}
+
+function modelsScreen() {
+  const rows = (state.models || []).map((m) => `
+    <tr data-model="${m.id}" class="${state.selectedModel && state.selectedModel.id === m.id ? "selected" : ""}">
+      <td>${m.name}</td><td>${m.type}</td><td>${m.size_gb ?? "—"} GB</td>
+      <td>${m.drive || ""}</td><td>~${m.vram_gb ?? "?"} GB</td>
+      <td class="${m.status === "ready" ? "ok" : "warn"}">${m.status}</td>
+    </tr>`).join("");
+  const sel = state.selectedModel;
+  const storage = (state.storage || []).map((s) => `${s.drive || s.path} ${s.free_gb} GB free`).join(" · ");
+  return `
+    <div class="row" style="justify-content:space-between">
+      <h1>Models</h1>
+      <div class="row">
+        <button class="primary" id="btn-add-model">Add model</button>
+        <button class="ghost" id="btn-scan">Scan folders</button>
+        <button class="ghost" id="btn-storage">Storage folders</button>
+      </div>
+    </div>
+    <div class="row">
+      <select id="model-filter"><option value="all">All</option><option value="images">Images</option><option value="video">Video</option><option value="music">Music</option><option value="voice">Voice</option></select>
+      <input id="model-search" type="search" placeholder="Search" />
+    </div>
+    <div class="card" style="margin-top:12px; overflow:auto">
+      <table>
+        <thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Drive</th><th>VRAM</th><th>Status</th></tr></thead>
+        <tbody id="model-rows">${rows}</tbody>
+      </table>
+    </div>
+    <div class="panel" style="margin-top:12px" id="model-detail">
+      ${sel ? `<strong>${sel.name}</strong>
+        <p class="muted">${sel.path}</p>
+        <p>Needs: ${(sel.companions || []).join(", ") || "none listed"}</p>
+        <p>SHA-256 ${sel.sha256 ? "recorded" : "pending"} · Avg ${sel.avg_seconds ? hms(sel.avg_seconds) : "—"}</p>
+        <div class="row">
+          <button class="ghost" id="btn-move">Move to…</button>
+          <button class="ghost" id="btn-unlink">Unlink</button>
+          <button class="danger" id="btn-delete">Delete file…</button>
+          <button class="ghost" id="btn-verify">Verify hash</button>
+        </div>` : `<span class="muted">Select a model to see path, hash, companions and actions.</span>`}
+    </div>
+    <p class="muted">Storage: ${storage || "Add folders in Settings. Models can live on any drive."}</p>
+  `;
+}
+
+function queueScreen() {
+  const jobs = state.jobs || [];
+  const gpu = state.gpu || {};
+  const items = jobs.map((j) => {
+    if (j.status === "running" || j.status === "paused") {
+      return `<div class="card panel"><strong>${j.title}</strong>
+        <div class="mono">${Math.round((j.progress || 0) * 100)}% · ${hms(j.elapsed_seconds)} / ~${hms(j.estimate_seconds)} · ~${hms(j.remaining_seconds)} left</div>
+        <div class="bar"><div style="width:${Math.round((j.progress || 0) * 100)}%"></div></div>
+        <button class="ghost" data-cancel="${j.id}">Cancel</button></div>`;
+    }
+    if (j.status === "queued") {
+      return `<div class="card panel"><strong>${j.title}</strong><div class="muted">queued · est. ~${hms(j.estimate_seconds)}</div>
+        <button class="ghost" data-cancel="${j.id}">Cancel</button></div>`;
+    }
+    return `<div class="card panel"><strong>${j.status} · ${j.title}</strong>
+      <div class="muted">took ${hms(j.elapsed_seconds)} (est. ${hms(j.estimate_seconds)})</div>
+      ${j.status !== "done" ? `<button class="ghost" data-retry="${j.id}">Retry</button>` : ""}</div>`;
+  }).join("");
+  return `
+    <div class="row" style="justify-content:space-between">
+      <h1>Queue &amp; Logs</h1>
+      <button class="ghost" id="btn-pause">${state.queue.paused ? "Resume queue" : "Pause queue"}</button>
+    </div>
+    <div id="job-list">${items || `<p class="muted">No jobs yet.</p>`}</div>
+    <p class="mono muted">GPU ${gpu.vram_used_gb ?? "—"}/${gpu.vram_total_gb ?? "—"} GB · Load ${gpu.load_percent ?? "—"}% · ${gpu.temperature_c ?? "—"} C · ${gpu.power_w ?? "—"} W · RAM ${gpu.ram_used_gb ?? "—"}/${gpu.ram_total_gb ?? "—"}</p>
+    ${logsBlock()}
+  `;
+}
+
+function logsBlock() {
+  const sources = ["all", "app", "comfy", "tts", "whisper", "ffmpeg", "gpu"];
+  const lines = (state.logs || []).map((ln) => `<div><span class="muted">${ln.local_time}</span> <span class="src">${ln.source}</span> ${ln.message}</div>`).join("");
+  return `
+    <div class="row">
+      <strong>Live log</strong>
+      ${sources.map((s) => `<button class="chip ${state.logSource === s ? "active" : ""}" data-log-source="${s}">${s}</button>`).join("")}
+      <button class="ghost" id="btn-export-logs">Export</button>
+    </div>
+    <div class="log" id="live-log">${lines}</div>
+  `;
+}
+
+function settingsScreen() {
+  const s = state.settings || {};
+  const keys = [
+    ["comfyui_url", "ComfyUI URL"],
+    ["comfyui_root", "ComfyUI folder"],
+    ["extra_model_paths", "extra_model_paths.yaml"],
+    ["lmstudio_url", "LM Studio URL"],
+    ["ffmpeg_path", "ffmpeg"],
+    ["ffprobe_path", "ffprobe"],
+    ["blender_path", "Blender"],
+    ["f5_tts_venv", "F5-TTS venv"],
+    ["voxcpm2_venv", "VoxCPM2 venv"],
+    ["qwen3_tts_venv", "Qwen3-TTS venv"],
+    ["whisper_venv", "whisper venv"],
+    ["output_dir", "Output folder"],
+    ["managed_models_dir", "Managed models folder"],
+    ["nvidia_smi", "nvidia-smi"],
+    ["user_name", "Display name"],
+  ];
+  return `
+    <h1>Settings</h1>
+    <p class="sub">Every engine path is configurable. Suggested CUBE-ALIEN locations are hints only.</p>
+    <div class="panel">
+      ${field("Theme", `<select id="set-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Follow Windows</option></select>`)}
+      ${keys.map(([key, label]) => field(label, `<input data-setting="${key}" type="text" value="${s[key] ?? ""}" />`)).join("")}
+      <label><input id="set-mock" type="checkbox" ${s.mock_engines ? "checked" : ""} /> Mock engines (no GPU)</label>
+      <label><input id="set-lowvram" type="checkbox" ${s.low_vram ? "checked" : ""} /> Low-VRAM mode</label>
+      <label><input id="set-warm" type="checkbox" ${s.keep_warm ? "checked" : ""} /> Keep models warm between jobs</label>
+      <div class="row" style="margin-top:12px"><button class="primary" id="btn-save-settings">Save settings</button></div>
+      <p class="muted">About ${state.about.name || "Lumen Studio"} ${state.about.version || ""}</p>
+    </div>
+  `;
+}
+
+function projectsScreen() {
+  return `<h1>Projects</h1><div class="grid-3">${(state.projects || []).map((p) => `
+    <div class="card panel"><strong>${p.name}</strong><div class="muted">${p.kind} · ${p.asset_count || 0} assets</div></div>`).join("")}</div>`;
+}
+
+function libraryScreen() {
+  return `<h1>Library</h1>
+    <input id="lib-search" type="search" placeholder="Search prompt, model, path" />
+    <div class="grid-3" style="margin-top:12px">${(state.assets || []).map((a) => `
+      <div class="card panel"><div class="muted">${a.kind} · ${a.model || ""}</div>
+      <div>${a.prompt || a.path}</div>
+      ${a.kind === "image" ? `<img src="${mediaUrl(a.path)}" alt="" style="width:100%;border-radius:10px;margin-top:8px" />` : ""}
+      <button class="ghost" data-reuse="${a.id}">Reuse settings</button></div>`).join("")}</div>`;
+}
+
+function render() {
+  const main = $("#main");
+  const map = {
+    home: renderHome,
+    image: () => `<h1>Image</h1>${imageForm()}`,
+    video: () => `<h1>Video</h1>${videoForm()}`,
+    music: () => `<h1>Music &amp; Audio</h1>${musicForm()}`,
+    models: modelsScreen,
+    queue: queueScreen,
+    logs: () => `<h1>Logs</h1>${logsBlock()}`,
+    settings: settingsScreen,
+    projects: projectsScreen,
+    library: libraryScreen,
+  };
+  main.innerHTML = (map[state.screen] || renderHome)();
+  bindScreen();
+  updateEstimates();
+}
+
+function bindScreen() {
+  $$("[data-go]").forEach((el) => el.addEventListener("click", () => setScreen(el.dataset.go)));
+  $$("[data-image-tab]").forEach((el) => el.addEventListener("click", () => { state.imageTab = el.dataset.imageTab; render(); }));
+  $$("[data-video-tab]").forEach((el) => el.addEventListener("click", () => { state.videoTab = el.dataset.videoTab; render(); }));
+  $$("[data-music-tab]").forEach((el) => el.addEventListener("click", () => { state.musicTab = el.dataset.musicTab; render(); }));
+  $$("[data-preview]").forEach((el) => el.addEventListener("click", () => { state.preview = el.dataset.preview; render(); }));
+  $$("[data-log-source]").forEach((el) => el.addEventListener("click", async () => {
+    state.logSource = el.dataset.logSource;
+    await refreshLogs();
+    render();
+  }));
+  $$("[data-cancel]").forEach((el) => el.addEventListener("click", async () => {
+    await api(`/api/jobs/${el.dataset.cancel}/cancel`, { method: "POST" });
+    await refreshJobs();
+    render();
+  }));
+  $$("[data-retry]").forEach((el) => el.addEventListener("click", async () => {
+    await api(`/api/jobs/${el.dataset.retry}/retry`, { method: "POST" });
+    await refreshJobs();
+  }));
+  $$("#model-rows tr").forEach((row) => row.addEventListener("click", () => {
+    state.selectedModel = state.models.find((m) => String(m.id) === row.dataset.model);
+    render();
+  }));
+  const genImg = $("#btn-generate-image");
+  if (genImg) genImg.addEventListener("click", generateImage);
+  const genVid = $("#btn-generate-video");
+  if (genVid) genVid.addEventListener("click", generateVideo);
+  const make = $("#btn-make-music");
+  if (make) make.addEventListener("click", makeMusic);
+  const voice = $("#btn-voice");
+  if (voice) voice.addEventListener("click", makeVoice);
+  const tr = $("#btn-transcribe");
+  if (tr) tr.addEventListener("click", transcribe);
+  const ai = $("#btn-ai-help");
+  if (ai) ai.addEventListener("click", aiHelp);
+  const lyrics = $("#btn-write-lyrics");
+  if (lyrics) lyrics.addEventListener("click", writeLyrics);
+  const adv = $("#img-advanced");
+  if (adv) adv.addEventListener("toggle", () => rememberAdvanced("image", adv.open));
+  $("#btn-add-model")?.addEventListener("click", addModelPrompt);
+  $("#btn-scan")?.addEventListener("click", scanModels);
+  $("#btn-storage")?.addEventListener("click", addStoragePrompt);
+  $("#btn-unlink")?.addEventListener("click", unlinkModel);
+  $("#btn-delete")?.addEventListener("click", deleteModel);
+  $("#btn-move")?.addEventListener("click", moveModel);
+  $("#btn-verify")?.addEventListener("click", verifyModel);
+  $("#btn-pause")?.addEventListener("click", togglePause);
+  $("#btn-export-logs")?.addEventListener("click", exportLogs);
+  $("#btn-save-settings")?.addEventListener("click", saveSettings);
+  $("#model-filter")?.addEventListener("change", refreshModels);
+  $("#model-search")?.addEventListener("input", refreshModels);
+  $("#lib-search")?.addEventListener("input", async (e) => {
+    const data = await api(`/api/library?search=${encodeURIComponent(e.target.value)}`);
+    state.assets = data.assets;
+    render();
+  });
+  $$("#img-size .chip").forEach((chip) => chip.addEventListener("click", () => {
+    $$("#img-size .chip").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+    updateEstimates();
+  }));
+  ["img-model", "img-steps", "img-count", "vid-model", "mus-model", "mus-length", "mus-takes"].forEach((id) => {
+    $("#" + id)?.addEventListener("change", updateEstimates);
+  });
+}
+
+function imageSettings() {
+  const chip = $("#img-size .chip.active");
+  return {
+    model: $("#img-model")?.value,
+    prompt: $("#img-prompt")?.value,
+    negative: $("#img-negative")?.value,
+    width: Number(chip?.dataset.w || 1024),
+    height: Number(chip?.dataset.h || 1024),
+    seed: Number($("#img-seed")?.value || -1),
+    count: Number($("#img-count")?.value || 1),
+    steps: Number($("#img-steps")?.value || 4),
+    guidance: Number($("#img-guidance")?.value || 1),
+    sampler: $("#img-sampler")?.value,
+    scheduler: $("#img-scheduler")?.value,
+    lora: $("#img-lora")?.value,
+    low_vram: $("#img-lowvram")?.checked,
+  };
+}
+
+async function generateImage() {
+  const body = imageSettings();
+  if (state.imageTab === "upscale") {
+    await api("/api/generate/upscale", { method: "POST", body: JSON.stringify({ ...body, scale: 2 }) });
+  } else {
+    await api("/api/generate/image", { method: "POST", body: JSON.stringify(body) });
+  }
+  setScreen("queue");
+}
+
+async function generateVideo() {
+  await api("/api/generate/video", {
+    method: "POST",
+    body: JSON.stringify({
+      model: $("#vid-model")?.value,
+      prompt: $("#vid-prompt")?.value,
+      length: Number($("#vid-length")?.value || 2),
+      frames: Number($("#vid-frames")?.value || 49),
+      seed: Number($("#vid-seed")?.value || -1),
+      width: 832,
+      height: 480,
+      steps: Number($("#vid-steps")?.value || 20),
+    }),
+  });
+  setScreen("queue");
+}
+
+async function makeMusic() {
+  const model = $("#mus-model")?.value;
+  const payload = {
+    model,
+    length: Number($("#mus-length")?.value || 60),
+    takes: Number($("#mus-takes")?.value || 1),
+    description: $("#mus-desc")?.value,
+    lyrics: $("#mus-lyrics")?.value,
+    prompt: $("#mus-desc")?.value,
+  };
+  if (["f5-tts", "voxcpm2", "qwen3-tts"].includes(model) || state.musicTab === "voice") {
+    await api("/api/generate/voice", { method: "POST", body: JSON.stringify({ ...payload, engine: model, text: payload.lyrics }) });
+  } else {
+    await api("/api/generate/music", { method: "POST", body: JSON.stringify(payload) });
+  }
+  setScreen("queue");
+}
+
+async function makeVoice() {
+  await api("/api/generate/voice", {
+    method: "POST",
+    body: JSON.stringify({ engine: "f5-tts", model: "f5-tts", text: $("#mus-lyrics")?.value || "Hello from Lumen Studio", length: 8 }),
+  });
+  setScreen("queue");
+}
+
+async function transcribe() {
+  await api("/api/generate/transcribe", { method: "POST", body: JSON.stringify({ path: "", model: "whisper-small" }) });
+  setScreen("queue");
+}
+
+async function aiHelp() {
+  const result = await api("/api/assistant", { method: "POST", body: JSON.stringify({ task: "prompt", text: $("#img-prompt")?.value || "" }) });
+  if ($("#img-prompt")) $("#img-prompt").value = result.text;
+}
+
+async function writeLyrics() {
+  const result = await api("/api/assistant", { method: "POST", body: JSON.stringify({ task: "lyrics", text: $("#mus-desc")?.value || "" }) });
+  if ($("#mus-lyrics")) $("#mus-lyrics").value = result.text;
+}
+
+async function addModelPrompt() {
+  const path = prompt("Full path to a model file on any drive:");
+  if (!path) return;
+  await api("/api/models/add", { method: "POST", body: JSON.stringify({ path }) });
+  await refreshModels();
+  render();
+}
+
+async function scanModels() {
+  await api("/api/models/scan", { method: "POST", body: JSON.stringify({}) });
+  await refreshModels();
+  render();
+}
+
+async function addStoragePrompt() {
+  const path = prompt("Storage folder on any drive:");
+  if (!path) return;
+  await api("/api/models/storage", { method: "POST", body: JSON.stringify({ path }) });
+  await refreshModels();
+  render();
+}
+
+function confirmModal(title, body) {
+  return new Promise((resolve) => {
+    $("#modal").classList.remove("hidden");
+    $("#modal-title").textContent = title;
+    $("#modal-body").textContent = body;
+    const done = (value) => {
+      $("#modal").classList.add("hidden");
+      resolve(value);
+    };
+    $("#modal-ok").onclick = () => done(true);
+    $("#modal-cancel").onclick = () => done(false);
+  });
+}
+
+async function unlinkModel() {
+  if (!state.selectedModel) return;
+  await api(`/api/models/${state.selectedModel.id}/unlink`, { method: "POST" });
+  state.selectedModel = null;
+  await refreshModels();
+  render();
+}
+
+async function deleteModel() {
+  if (!state.selectedModel) return;
+  const ok = await confirmModal("Delete file", `Move ${state.selectedModel.path} to the Recycle Bin? Size ${state.selectedModel.size_gb} GB.`);
+  if (!ok) return;
+  await api(`/api/models/${state.selectedModel.id}/delete`, { method: "POST", body: JSON.stringify({ confirm: true }) });
+  state.selectedModel = null;
+  await refreshModels();
+  render();
+}
+
+async function moveModel() {
+  if (!state.selectedModel) return;
+  const target = prompt("Move to folder:");
+  if (!target) return;
+  await api(`/api/models/${state.selectedModel.id}/move`, { method: "POST", body: JSON.stringify({ target }) });
+  await refreshModels();
+  render();
+}
+
+async function verifyModel() {
+  if (!state.selectedModel) return;
+  await api(`/api/models/${state.selectedModel.id}/verify`, { method: "POST" });
+  await refreshModels();
+}
+
+async function togglePause() {
+  if (state.queue.paused) await api("/api/queue/resume", { method: "POST" });
+  else await api("/api/queue/pause", { method: "POST" });
+  await refreshJobs();
+  render();
+}
+
+async function exportLogs() {
+  const text = await api(`/api/logs/export?source=${state.logSource}`);
+  const blob = new Blob([text], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "lumen-studio.log";
+  a.click();
+}
+
+async function saveSettings() {
+  const values = {};
+  $$("[data-setting]").forEach((input) => { values[input.dataset.setting] = input.value; });
+  values.theme = $("#set-theme")?.value || "dark";
+  values.mock_engines = $("#set-mock")?.checked;
+  values.low_vram = $("#set-lowvram")?.checked;
+  values.keep_warm = $("#set-warm")?.checked;
+  state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ values }) });
+  applyTheme(values.theme);
+}
+
+function applyTheme(theme) {
+  if (theme === "system") {
+    theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+  document.documentElement.dataset.theme = theme || "dark";
+}
+
+async function updateEstimates() {
+  try {
+    if (state.screen === "image") {
+      state.estimate = await api("/api/estimate", { method: "POST", body: JSON.stringify({ kind: "image", settings: imageSettings() }) });
+      if ($("#image-estimate")) $("#image-estimate").textContent = `Estimate ${state.estimate.hms} for ${imageSettings().count} images`;
+    } else if (state.screen === "video") {
+      state.estimate = await api("/api/estimate", { method: "POST", body: JSON.stringify({ kind: "video", model: $("#vid-model")?.value, settings: { model: $("#vid-model")?.value, frames: 49, steps: 20, width: 832, height: 480 } }) });
+      if ($("#video-estimate")) $("#video-estimate").textContent = `Estimate ${state.estimate.hms}`;
+    } else if (state.screen === "music") {
+      state.estimate = await api("/api/estimate", { method: "POST", body: JSON.stringify({ kind: "music", settings: { model: $("#mus-model")?.value, length: Number($("#mus-length")?.value || 60), takes: Number($("#mus-takes")?.value || 1) } }) });
+      if ($("#music-estimate")) $("#music-estimate").textContent = `Estimate ${state.estimate.hms}`;
+    }
+  } catch (err) {
+    console.warn(err);
+  }
+}
+
+async function refreshModels() {
+  const type = $("#model-filter")?.value;
+  const search = $("#model-search")?.value;
+  const q = new URLSearchParams();
+  if (type) q.set("type", type);
+  if (search) q.set("search", search);
+  const data = await api(`/api/models?${q.toString()}`);
+  state.models = data.models;
+  state.storage = data.storage;
+}
+
+async function refreshJobs() {
+  const data = await api("/api/jobs");
+  state.queue = data;
+  state.jobs = data.jobs || [];
+  $("#queue-badge").textContent = String((data.queued_count || 0) + (data.running ? 1 : 0));
+  updateStatus(data);
+}
+
+async function refreshLogs() {
+  const data = await api(`/api/logs?source=${state.logSource}`);
+  state.logs = data.lines || [];
+}
+
+function updateStatus(queue) {
+  const running = queue.running;
+  if (!running) {
+    $("#status-title").textContent = "Idle";
+    $("#status-bar").style.width = "0%";
+    $("#status-pct").textContent = "0%";
+    $("#status-elapsed").textContent = "00:00 elapsed";
+    $("#status-eta").textContent = "— left";
+    return;
+  }
+  $("#status-title").textContent = running.title;
+  const pct = Math.round((running.progress || 0) * 100);
+  $("#status-bar").style.width = pct + "%";
+  $("#status-pct").textContent = pct + "%";
+  $("#status-elapsed").textContent = `${hms(running.elapsed_seconds)} elapsed`;
+  $("#status-eta").textContent = `~${hms(running.remaining_seconds)} left`;
+}
+
+function updateGpu(gpu) {
+  state.gpu = gpu || {};
+  const text = gpu?.available ? `GPU ${gpu.vram_used_gb} / ${gpu.vram_total_gb} GB` : "GPU n/a";
+  $("#top-gpu").textContent = text;
+  $("#status-gpu").textContent = text;
+}
+
+async function refreshAll() {
+  state.about = await api("/api/about");
+  state.settings = await api("/api/settings");
+  $("#app-version").textContent = state.about.version;
+  $("#side-version").textContent = state.about.version;
+  applyTheme(state.settings.theme || "dark");
+  state.dashboard = await api("/api/dashboard");
+  state.projects = (await api("/api/projects")).projects;
+  state.assets = (await api("/api/library")).assets;
+  await refreshModels();
+  await refreshJobs();
+  await refreshLogs();
+  updateGpu(await api("/api/gpu"));
+  const doneImages = state.assets.filter((a) => a.kind === "image").map((a) => a.path);
+  if (doneImages.length) {
+    state.filmstrip = doneImages.slice(0, 12);
+    state.preview = state.preview || doneImages[0];
+  }
+}
+
+function bindChrome() {
+  $$(".nav").forEach((btn) => btn.addEventListener("click", () => setScreen(btn.dataset.screen)));
+  $("#status-strip").addEventListener("click", () => setScreen("queue"));
+  $("#global-search").addEventListener("focus", () => openPalette());
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openPalette();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      if (state.screen === "image") generateImage();
+      if (state.screen === "video") generateVideo();
+      if (state.screen === "music") makeMusic();
+    }
+    if (e.key === "Escape") {
+      $("#palette").classList.add("hidden");
+      $("#modal").classList.add("hidden");
+    }
+  });
+}
+
+function openPalette() {
+  $("#palette").classList.remove("hidden");
+  const input = $("#palette-input");
+  input.value = "";
+  input.focus();
+  const items = [
+    ["Home", "home"], ["Image", "image"], ["Video", "video"], ["Music & Audio", "music"],
+    ["Models", "models"], ["Queue & Logs", "queue"], ["Settings", "settings"], ["Library", "library"], ["Projects", "projects"],
+  ];
+  const draw = () => {
+    const q = input.value.toLowerCase();
+    $("#palette-list").innerHTML = items.filter(([label]) => label.toLowerCase().includes(q))
+      .map(([label, screen]) => `<button data-jump="${screen}">${label}</button>`).join("");
+    $$("#palette-list button").forEach((btn) => btn.addEventListener("click", () => {
+      $("#palette").classList.add("hidden");
+      setScreen(btn.dataset.jump);
+    }));
+  };
+  input.oninput = draw;
+  draw();
+}
+
+function connectEvents() {
+  const src = new EventSource("/api/events");
+  src.onmessage = async (ev) => {
+    const data = JSON.parse(ev.data);
+    if (data.type === "tick") {
+      state.queue = data.queue;
+      state.jobs = data.queue.jobs || [];
+      updateStatus(data.queue);
+      updateGpu(data.gpu);
+      $("#queue-badge").textContent = String((data.queue.queued_count || 0) + (data.queue.running ? 1 : 0));
+      if (state.screen === "queue" || state.screen === "logs") {
+        await refreshLogs();
+        if (state.screen === "queue") render();
+        else $("#live-log") && ($("#live-log").innerHTML = (state.logs || []).map((ln) => `<div><span class="muted">${ln.local_time}</span> <span class="src">${ln.source}</span> ${ln.message}</div>`).join(""));
+      }
+      const finished = (state.jobs || []).filter((j) => j.status === "done");
+      if (finished.length) {
+        state.assets = (await api("/api/library")).assets;
+        const images = state.assets.filter((a) => a.kind === "image").map((a) => a.path);
+        if (images.length) {
+          state.filmstrip = images.slice(0, 12);
+          state.preview = images[0];
+        }
+      }
+    }
+    if (data.type === "log") {
+      state.logs.push(data.line);
+    }
+  };
+}
+
+async function boot() {
+  bindChrome();
+  await refreshAll();
+  render();
+  connectEvents();
+  await updateEstimates();
+}
+
+boot();
