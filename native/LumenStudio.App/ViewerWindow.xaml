@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         Title="Viewer" Height="760" Width="1100"
+        AutomationProperties.AutomationId="ViewerWindow"
         WindowStartupLocation="CenterOwner"
         Background="#0E1218" Foreground="#E8EEF7"
         KeyDown="OnKeyDown">

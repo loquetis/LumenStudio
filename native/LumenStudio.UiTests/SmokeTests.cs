@@ -53,11 +53,20 @@ public class SmokeTests
 
             var card = window.FindFirstDescendant(cf => cf.ByAutomationId("AssetCard"));
             Assert.NotNull(card);
-            card!.Click();
-            var viewer = Retry.WhileNull(() => app.GetAllTopLevelWindows(automation).FirstOrDefault(w => w.Title.StartsWith("Viewer")), TimeSpan.FromSeconds(10)).Result;
-            Assert.NotNull(viewer);
+            card!.AsButton().Invoke();
+            var viewer = Retry.WhileNull(() =>
+            {
+                var owned = window.ModalWindows.FirstOrDefault(w => w.AutomationId == "ViewerWindow" || (w.Title ?? "").StartsWith("Viewer"));
+                if (owned != null) return owned;
+                return automation.GetDesktop().FindFirstChild(cf => cf.ByAutomationId("ViewerWindow"));
+            }, TimeSpan.FromSeconds(20)).Result;
+            if (viewer == null)
+            {
+                var titles = string.Join(" | ", automation.GetDesktop().FindAllChildren().Select(w => w.Name));
+                Assert.Fail("Viewer window did not open. Desktop windows: " + titles);
+            }
             viewer!.FindFirstDescendant(cf => cf.ByAutomationId("ViewerOpen"));
-            viewer.Close();
+            viewer.AsWindow().Close();
         }
         finally
         {
