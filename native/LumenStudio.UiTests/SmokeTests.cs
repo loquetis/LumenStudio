@@ -28,7 +28,12 @@ public class SmokeTests
         {
             var window = Retry.WhileNull(() => app.GetMainWindow(automation), TimeSpan.FromSeconds(40)).Result;
             Assert.NotNull(window);
-            Retry.WhileTrue(() => window!.FindFirstDescendant(cf => cf.ByAutomationId("AppVersion")) == null, TimeSpan.FromSeconds(30));
+            var engineReady = Retry.WhileNull(() =>
+            {
+                var status = window!.FindFirstDescendant(cf => cf.ByAutomationId("EngineStatus"));
+                return status != null && (status.Name ?? "").Contains("ready") ? status : null;
+            }, TimeSpan.FromSeconds(40), ignoreException: true).Result;
+            Assert.NotNull(engineReady);
 
             foreach (var id in new[] { "NavHome", "NavImage", "NavVideo", "NavAutoVideo", "NavMusic", "NavProjects", "NavLibrary", "NavModels", "NavQueue", "NavSettings" })
             {
@@ -49,12 +54,15 @@ public class SmokeTests
                 Wait.UntilInputIsProcessed();
                 return window.FindFirstDescendant(cf => cf.ByAutomationId("AssetCard")) != null;
             }, TimeSpan.FromSeconds(90), ignoreException: true).Result;
-            Assert.True(cardReady);
+            if (!cardReady)
+            {
+                var text = string.Join(" | ", window.FindAllDescendants().Select(e => e.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Take(40));
+                Assert.Fail("Library card did not appear. UI: " + text);
+            }
 
             var card = window.FindFirstDescendant(cf => cf.ByAutomationId("AssetCard"));
             Assert.NotNull(card);
-            card!.AsButton().Invoke();
-            // Library cards also open the viewer on double-click; Invoke covers the smoke path.
+            card!.DoubleClick();
             var viewer = Retry.WhileNull(() =>
             {
                 var owned = window.ModalWindows.FirstOrDefault(w => w.AutomationId == "ViewerWindow" || (w.Title ?? "").StartsWith("Viewer"));

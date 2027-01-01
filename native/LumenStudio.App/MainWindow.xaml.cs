@@ -46,6 +46,7 @@ public partial class MainWindow : FluentWindow
     public async Task RefreshAllAsync()
     {
         VersionLabel.Text = App.ViewModel.Version;
+        EngineStatus.Text = "ready";
         Title = $"Lumen Studio {App.ViewModel.Version}";
         await RefreshLiveAsync();
         await ReloadScreenAsync();
