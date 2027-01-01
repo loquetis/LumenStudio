@@ -783,7 +783,12 @@ public partial class MainWindow : FluentWindow
         foreach (var key in keys)
         {
             panel.Children.Add(Label(key));
-            var box = new System.Windows.Controls.TextBox { Margin = new Thickness(0, 0, 0, 6) };
+            var box = new System.Windows.Controls.TextBox
+        {
+            Margin = new Thickness(0, 0, 0, 6),
+            Foreground = new SolidColorBrush(Color.FromRgb(232, 238, 247)),
+            Background = new SolidColorBrush(Color.FromRgb(23, 29, 39)),
+        };
             _settingsBoxes[key] = box;
             var row = new DockPanel();
             var browse = new Wpf.Ui.Controls.Button { Content = "Browse" };
@@ -1090,10 +1095,26 @@ public partial class MainWindow : FluentWindow
 
     private static System.Windows.Controls.TextBlock Muted(string text) => new() { Text = text, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
     private static System.Windows.Controls.TextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 8, 0, 4), Opacity = 0.75 };
-    private static System.Windows.Controls.TextBox Field(string value) => new() { Text = value, Margin = new Thickness(0, 0, 8, 8), MinWidth = 140 };
+    private static System.Windows.Controls.TextBox Field(string value) => new()
+    {
+        Text = value,
+        Margin = new Thickness(0, 0, 8, 8),
+        MinWidth = 140,
+        Foreground = new SolidColorBrush(Color.FromRgb(232, 238, 247)),
+        Background = new SolidColorBrush(Color.FromRgb(23, 29, 39)),
+    };
     private static System.Windows.Controls.TextBox Area(string id, string value)
     {
-        var box = new System.Windows.Controls.TextBox { Text = value, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 72, Margin = new Thickness(0, 0, 0, 8) };
+        var box = new System.Windows.Controls.TextBox
+        {
+            Text = value,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 72,
+            Margin = new Thickness(0, 0, 0, 8),
+            Foreground = new SolidColorBrush(Color.FromRgb(232, 238, 247)),
+            Background = new SolidColorBrush(Color.FromRgb(23, 29, 39)),
+        };
         box.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, id);
         return box;
     }

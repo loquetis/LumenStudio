@@ -6,6 +6,8 @@
         WindowStartupLocation="CenterScreen"
         WindowBackdropType="Mica"
         ExtendsContentIntoTitleBar="True"
+        Foreground="#E8EEF7"
+        Background="#0E1218"
         KeyDown="OnKeyDown">
   <ui:FluentWindow.TaskbarItemInfo>
     <TaskbarItemInfo x:Name="TaskProgress" ProgressState="None" />
