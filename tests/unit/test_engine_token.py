@@ -1,5 +1,7 @@
 """Launch-token protection for the headless engine API."""
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.api import create_app
@@ -19,9 +21,9 @@ def test_api_requires_launch_token_when_configured(tmp_path, monkeypatch):
     studio.stop()
 
 
-def test_web_ui_is_not_served_by_default(tmp_path, monkeypatch):
-    monkeypatch.delenv("LUMEN_WEB_UI", raising=False)
+def test_html_ui_is_not_part_of_the_engine(tmp_path):
     studio = Studio(data_dir=tmp_path / "data", mock=True)
     client = TestClient(create_app(studio))
     assert client.get("/").status_code == 404
+    assert not Path("web/index.html").exists()
     studio.stop()

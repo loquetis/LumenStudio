@@ -31,6 +31,7 @@ public partial class App : Application
             ViewModel.Client = new EngineClient(Supervisor.BaseUrl!, Supervisor.Token!);
             var health = await ViewModel.Client.HealthAsync();
             ViewModel.Version = health?.Version ?? ReadVersion();
+            if (string.IsNullOrWhiteSpace(ViewModel.Version)) ViewModel.Version = "2.0.1";
             ViewModel.StatusText = $"Engine {ViewModel.Version} ready";
             Supervisor.Crashed += async () =>
             {
@@ -128,7 +129,7 @@ public partial class App : Application
     private static string ReadVersion()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "VERSION");
-        return File.Exists(path) ? File.ReadAllText(path).Trim() : "2.0.0";
+        return File.Exists(path) ? File.ReadAllText(path).Trim() : "2.0.1";
     }
 
     private static string? ArgValue(string[] args, string name)

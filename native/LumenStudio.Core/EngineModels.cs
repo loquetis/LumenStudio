@@ -52,6 +52,18 @@ public sealed class AssetDto
     public string? Label { get; set; }
     [JsonPropertyName("media_kind")] public string? MediaKind { get; set; }
     public int? Seed { get; set; }
+    [JsonPropertyName("project_id")] public int? ProjectId { get; set; }
+    [JsonPropertyName("created_at")] public double CreatedAt { get; set; }
+}
+
+public sealed class SceneDraft
+{
+    public string Id { get; set; } = "";
+    public string Heading { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string VisualPrompt { get; set; } = "";
+    public double Duration { get; set; } = 4;
+    public string OnScreenText { get; set; } = "";
 }
 
 public sealed class ModelDto

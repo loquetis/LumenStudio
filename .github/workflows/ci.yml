@@ -37,14 +37,14 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File scripts/build_windows.ps1
       - name: FlaUI smoke tests
         env:
-          LUMEN_APP_EXE: ${{ github.workspace }}\dist\LumenStudio-2.0.0-win-x64\LumenStudio.exe
+          LUMEN_APP_EXE: ${{ github.workspace }}\dist\LumenStudio-2.0.1-win-x64\LumenStudio.exe
         run: dotnet test native/LumenStudio.UiTests/LumenStudio.UiTests.csproj -c Release
       - name: Native screenshots
         run: |
           $shots = Join-Path $pwd "docs\screenshots"
           New-Item -ItemType Directory -Force -Path $shots | Out-Null
           $data = Join-Path $env:TEMP "lumen-shots"
-          $exe = ".\dist\LumenStudio-2.0.0-win-x64\LumenStudio.exe"
+          $exe = ".\dist\LumenStudio-2.0.1-win-x64\LumenStudio.exe"
           $proc = Start-Process -FilePath $exe -ArgumentList @("--mock", "--data-dir", $data, "--capture", $shots) -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "Screenshot capture failed with exit $($proc.ExitCode)" }
           Get-ChildItem $shots
@@ -56,8 +56,8 @@ jobs:
       - name: Upload portable build and installer
         uses: actions/upload-artifact@v4
         with:
-          name: LumenStudio-2.0.0-win-x64
+          name: LumenStudio-2.0.1-win-x64
           path: |
-            dist/LumenStudio-2.0.0-win-x64.zip
-            dist/LumenStudio-2.0.0-x64-setup.exe
+            dist/LumenStudio-2.0.1-win-x64.zip
+            dist/LumenStudio-2.0.1-x64-setup.exe
             docs/screenshots/*.png

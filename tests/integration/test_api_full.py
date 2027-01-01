@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.api import create_app
@@ -51,6 +53,7 @@ def test_full_api_surface(tmp_path):
 
     html = client.get("/")
     assert html.status_code == 404
+    assert not Path("web").exists()
     studio.stop()
 
 

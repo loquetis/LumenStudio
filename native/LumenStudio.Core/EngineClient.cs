@@ -41,7 +41,13 @@ public sealed class EngineClient
         GetElementAsync($"/api/autovideo/{jobId}", ct);
     public Task<JsonElement> ModelsAsync(CancellationToken ct = default) => GetElementAsync("/api/models", ct);
     public Task<JsonElement> ProjectsAsync(CancellationToken ct = default) => GetElementAsync("/api/projects", ct);
-    public Task<JsonElement> LogsAsync(string source = "all", CancellationToken ct = default) => GetElementAsync($"/api/logs?source={Uri.EscapeDataString(source)}", ct);
+    public Task<JsonElement> LogsAsync(string source = "all", string? search = null, string? level = null, CancellationToken ct = default)
+    {
+        var query = $"/api/logs?source={Uri.EscapeDataString(source)}";
+        if (!string.IsNullOrWhiteSpace(search)) query += "&search=" + Uri.EscapeDataString(search);
+        if (!string.IsNullOrWhiteSpace(level) && level != "all") query += "&level=" + Uri.EscapeDataString(level);
+        return GetElementAsync(query, ct);
+    }
 
     public Task<JsonElement> PostAsync(string path, object? body = null, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, path, body, ct);

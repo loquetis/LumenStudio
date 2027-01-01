@@ -587,7 +587,11 @@ class Studio:
         if not script.is_file():
             raise RuntimeError(f"Whisper script was not found at {script}.")
         python = venv_python(venv)
-        cmd = [str(python), str(script), "--audio", src, "--out", str(out), "--model", str(self.settings.get("whisper_model") or "small")]
+        model_name = str(settings.get("model") or settings.get("whisper_model") or self.settings.get("whisper_model") or "small")
+        cmd = [str(python), str(script), "--audio", src, "--out", str(out), "--model", model_name]
+        language = str(settings.get("language") or "").strip()
+        if language:
+            cmd += ["--language", language]
         from app.proc import popen
 
         proc = popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

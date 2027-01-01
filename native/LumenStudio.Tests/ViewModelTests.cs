@@ -49,11 +49,118 @@ public class ViewModelTests
     }
 
     [Fact]
-    public void Payloads_use_selected_models()
+    public void Image_payload_includes_advanced_controls()
     {
-        var vm = new MainViewModel { ImageModel = "z-image-turbo", VideoModel = "ltx-2.5", MusicModel = "stable-audio-open" };
-        Assert.Equal("z-image-turbo", vm.ImagePayload()["model"]);
-        Assert.Equal("ltx-2.5", vm.VideoPayload()["model"]);
-        Assert.Equal("stable-audio-open", vm.MusicPayload()["model"]);
+        var vm = new MainViewModel
+        {
+            ImageModel = "z-image-turbo",
+            ImageSampler = "dpmpp_2m",
+            ImageScheduler = "karras",
+            ImageSteps = 8,
+            ImageGuidance = 1.5,
+            ImageSeed = 42,
+            ImageCount = 3,
+            ImageNegative = "blur",
+            ImageLora = "cinematic",
+            ImageLoraWeight = 0.7,
+            ImageUpscaler = "realesrgan-x4plus",
+        };
+        vm.ApplySizePreset("16:9");
+        var payload = vm.ImagePayload();
+        Assert.Equal("z-image-turbo", payload["model"]);
+        Assert.Equal("dpmpp_2m", payload["sampler"]);
+        Assert.Equal("karras", payload["scheduler"]);
+        Assert.Equal(8, payload["steps"]);
+        Assert.Equal(42, payload["seed"]);
+        Assert.Equal(3, payload["count"]);
+        Assert.Equal(1280, payload["width"]);
+        Assert.Equal(736, payload["height"]);
+        Assert.Contains("cinematic", payload["lora"]?.ToString());
+        Assert.Equal("blur", payload["negative"]);
+    }
+
+    [Fact]
+    public void Locked_seed_does_not_change_on_randomize()
+    {
+        var vm = new MainViewModel { ImageSeed = 7, ImageSeedLocked = true };
+        vm.RandomizeImageSeed();
+        Assert.Equal(7, vm.ImageSeed);
+        vm.ImageSeedLocked = false;
+        vm.RandomizeImageSeed();
+        Assert.NotEqual(-1, vm.ImageSeed);
+    }
+
+    [Fact]
+    public void Video_music_voice_and_whisper_payloads_carry_options()
+    {
+        var vm = new MainViewModel
+        {
+            VideoModel = "ltx-2.5",
+            VideoFrames = 65,
+            VideoFps = 24,
+            VideoMotion = "orbit",
+            MusicGenre = "Jazz",
+            MusicInstrumental = true,
+            MusicLength = 45,
+            MusicSeed = 9,
+            VoiceEngine = "qwen3-tts",
+            VoiceRef = "previous",
+            VoiceSpeed = 1.2,
+            WhisperModel = "medium",
+            WhisperLanguage = "fr",
+        };
+        Assert.Equal(65, vm.VideoPayload()["frames"]);
+        Assert.Equal(24, vm.VideoPayload()["fps"]);
+        Assert.Equal("orbit", vm.VideoPayload()["motion"]);
+        Assert.Equal("Jazz", vm.MusicPayload()["genre"]);
+        Assert.Equal(true, vm.MusicPayload()["instrumental"]);
+        Assert.Equal(9, vm.MusicPayload()["seed"]);
+        Assert.Equal("previous", vm.VoicePayload()["voice_ref"]);
+        Assert.Equal(1.2, vm.VoicePayload()["speed"]);
+        Assert.Equal("medium", vm.TranscribePayload()["model"]);
+        Assert.Equal("fr", vm.TranscribePayload()["language"]);
+    }
+
+    [Fact]
+    public void Library_filters_and_scene_reorder()
+    {
+        var vm = new MainViewModel { LibraryKind = "image", LibrarySearch = "fox", LibrarySort = "name" };
+        vm.Assets.Add(new AssetDto { Id = 1, Kind = "image", Label = "red fox", Model = "flux2-klein", Path = "a.png", CreatedAt = 2 });
+        vm.Assets.Add(new AssetDto { Id = 2, Kind = "video", Label = "clip", Model = "wan", Path = "b.mp4", CreatedAt = 3 });
+        vm.Assets.Add(new AssetDto { Id = 3, Kind = "image", Label = "owl", Model = "flux2-klein", Path = "c.png", CreatedAt = 1 });
+        var filtered = vm.FilteredAssets().ToList();
+        Assert.Single(filtered);
+        Assert.Equal("red fox", filtered[0].Label);
+
+        vm.Scenes.Add(new SceneDraft { Id = "s01", Text = "One." });
+        vm.Scenes.Add(new SceneDraft { Id = "s02", Text = "Two." });
+        vm.MoveScene(0, 1);
+        Assert.Equal("s02", vm.Scenes[0].Id);
+    }
+
+    [Fact]
+    public void Auto_video_payload_keeps_review_toggle()
+    {
+        var vm = new MainViewModel { AutoTopic = "bread", AutoFullyAutomatic = false, AutoLength = 45 };
+        var payload = vm.AutoVideoPayload();
+        Assert.Equal("bread", payload["topic"]);
+        Assert.Equal(false, payload["fully_automatic"]);
+        Assert.Equal(45, payload["length_seconds"]);
+    }
+
+    [Fact]
+    public void Parent_jobs_exclude_child_steps()
+    {
+        var vm = new MainViewModel();
+        vm.ApplyQueue(new QueueDto
+        {
+            Jobs =
+            [
+                new JobDto { Id = 1, Title = "Auto", ParentId = null },
+                new JobDto { Id = 2, Title = "Scene", ParentId = 1 },
+            ],
+        });
+        Assert.Single(vm.ParentJobs());
+        Assert.Single(vm.ChildJobs(1));
     }
 }

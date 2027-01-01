@@ -1,56 +1,57 @@
-<Window x:Class="LumenStudio.App.MainWindow"
+<ui:FluentWindow x:Class="LumenStudio.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Lumen Studio" Height="900" Width="1440"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Lumen Studio" Height="920" Width="1480"
         WindowStartupLocation="CenterScreen"
-        Background="#0E1218"
+        WindowBackdropType="Mica"
+        ExtendsContentIntoTitleBar="True"
         KeyDown="OnKeyDown">
-  <Window.TaskbarItemInfo>
+  <ui:FluentWindow.TaskbarItemInfo>
     <TaskbarItemInfo x:Name="TaskProgress" ProgressState="None" />
-  </Window.TaskbarItemInfo>
+  </ui:FluentWindow.TaskbarItemInfo>
   <DockPanel>
-    <Border DockPanel.Dock="Left" Width="220" Background="#121821" BorderBrush="#2C384A" BorderThickness="0,0,1,0" Padding="12">
+    <ui:TitleBar DockPanel.Dock="Top" Title="Lumen Studio" />
+    <Border DockPanel.Dock="Bottom" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="#33FFFFFF">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Margin="4,4,4,16">
-          <TextBlock Text="Lumen Studio" FontSize="20" FontWeight="SemiBold" />
-          <TextBlock x:Name="VersionLabel" Text="2.0.0" Foreground="#93A0B5" AutomationProperties.AutomationId="AppVersion" />
-        </StackPanel>
-        <StackPanel>
-          <Button Content="Home" Style="{StaticResource NavButton}" Tag="Home" Click="NavClick" AutomationProperties.AutomationId="NavHome" />
-          <Button Content="Image" Style="{StaticResource NavButton}" Tag="Image" Click="NavClick" AutomationProperties.AutomationId="NavImage" />
-          <Button Content="Video" Style="{StaticResource NavButton}" Tag="Video" Click="NavClick" AutomationProperties.AutomationId="NavVideo" />
-          <Button Content="Auto Video" Style="{StaticResource NavButton}" Tag="Auto Video" Click="NavClick" AutomationProperties.AutomationId="NavAutoVideo" />
-          <Button Content="Music &amp; Audio" Style="{StaticResource NavButton}" Tag="Music &amp; Audio" Click="NavClick" AutomationProperties.AutomationId="NavMusic" />
-          <Button Content="Projects" Style="{StaticResource NavButton}" Tag="Projects" Click="NavClick" AutomationProperties.AutomationId="NavProjects" />
-          <Button Content="Library" Style="{StaticResource NavButton}" Tag="Library" Click="NavClick" AutomationProperties.AutomationId="NavLibrary" />
-          <Button Content="Models" Style="{StaticResource NavButton}" Tag="Models" Click="NavClick" AutomationProperties.AutomationId="NavModels" />
-          <Button Content="Queue &amp; Logs" Style="{StaticResource NavButton}" Tag="Queue &amp; Logs" Click="NavClick" AutomationProperties.AutomationId="NavQueue" />
-          <Button Content="Settings" Style="{StaticResource NavButton}" Tag="Settings" Click="NavClick" AutomationProperties.AutomationId="NavSettings" />
-        </StackPanel>
-      </DockPanel>
-    </Border>
-
-    <Border DockPanel.Dock="Bottom" Background="#121821" BorderBrush="#2C384A" BorderThickness="0,1,0,0" Padding="12,8">
-      <DockPanel>
-        <TextBlock x:Name="GpuLabel" DockPanel.Dock="Right" Text="GPU n/a" Foreground="#93A0B5" AutomationProperties.AutomationId="GpuStatus" />
+        <TextBlock x:Name="GpuLabel" DockPanel.Dock="Right" Text="GPU n/a" VerticalAlignment="Center" AutomationProperties.AutomationId="GpuStatus" />
         <StackPanel>
           <TextBlock x:Name="JobStrip" Text="Idle" AutomationProperties.AutomationId="JobStrip" />
           <ProgressBar x:Name="JobBar" Minimum="0" Maximum="1" Height="6" Margin="0,6,0,0" />
         </StackPanel>
       </DockPanel>
     </Border>
-
-    <Grid Margin="18">
-      <ScrollViewer x:Name="ScreenHost" Background="#0E1218" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
-      <Border x:Name="PaletteOverlay" Visibility="Collapsed" Background="#CC0E1218" Panel.ZIndex="10">
-        <Border Width="520" VerticalAlignment="Top" Margin="0,80,0,0" Background="#1E2633" BorderBrush="#7CC4FF" BorderThickness="1" Padding="14" CornerRadius="10">
-          <StackPanel>
-            <TextBlock Text="Jump to" FontWeight="SemiBold" Margin="0,0,0,8" />
-            <TextBox x:Name="PaletteBox" AutomationProperties.AutomationId="PaletteBox" KeyDown="PaletteKeyDown" TextChanged="PaletteChanged" />
-            <ListBox x:Name="PaletteList" Margin="0,8,0,0" MaxHeight="280" MouseDoubleClick="PaletteActivate" />
-          </StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="240" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Margin="12">
+        <TextBlock Text="Lumen Studio" FontSize="20" FontWeight="SemiBold" Margin="8,4,0,0" />
+        <TextBlock x:Name="VersionLabel" Text="2.0.1" Opacity="0.7" Margin="8,0,0,12" AutomationProperties.AutomationId="AppVersion" />
+        <ui:Button Content="Home" Icon="{ui:SymbolIcon Home24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Home" Click="NavClick" AutomationProperties.AutomationId="NavHome" />
+        <ui:Button Content="Image" Icon="{ui:SymbolIcon Image24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Image" Click="NavClick" AutomationProperties.AutomationId="NavImage" />
+        <ui:Button Content="Video" Icon="{ui:SymbolIcon Video24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Video" Click="NavClick" AutomationProperties.AutomationId="NavVideo" />
+        <ui:Button Content="Auto Video" Icon="{ui:SymbolIcon Wand24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Auto Video" Click="NavClick" AutomationProperties.AutomationId="NavAutoVideo" />
+        <ui:Button Content="Music &amp; Audio" Icon="{ui:SymbolIcon MusicNote224}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Music &amp; Audio" Click="NavClick" AutomationProperties.AutomationId="NavMusic" />
+        <ui:Button Content="Projects" Icon="{ui:SymbolIcon Folder24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Projects" Click="NavClick" AutomationProperties.AutomationId="NavProjects" />
+        <ui:Button Content="Library" Icon="{ui:SymbolIcon Library24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Library" Click="NavClick" AutomationProperties.AutomationId="NavLibrary" />
+        <ui:Button Content="Models" Icon="{ui:SymbolIcon Box24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Models" Click="NavClick" AutomationProperties.AutomationId="NavModels" />
+        <ui:Button Content="Queue &amp; Logs" Icon="{ui:SymbolIcon Timeline24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Queue &amp; Logs" Click="NavClick" AutomationProperties.AutomationId="NavQueue" />
+        <ui:Button Content="Settings" Icon="{ui:SymbolIcon Settings24}" HorizontalAlignment="Stretch" Margin="0,0,0,4" Tag="Settings" Click="NavClick" AutomationProperties.AutomationId="NavSettings" />
+      </StackPanel>
+      <Grid Grid.Column="1" Margin="8,8,16,8">
+        <ScrollViewer x:Name="ScreenHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
+        <Border x:Name="PaletteOverlay" Visibility="Collapsed" Background="#CC0E1218" Panel.ZIndex="10">
+          <ui:Card Width="520" VerticalAlignment="Top" Margin="0,72,0,0" Padding="16">
+            <StackPanel>
+              <TextBlock Text="Jump to" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <ui:TextBox x:Name="PaletteBox" AutomationProperties.AutomationId="PaletteBox" KeyDown="PaletteKeyDown" TextChanged="PaletteChanged" />
+              <ListBox x:Name="PaletteList" Margin="0,8,0,0" MaxHeight="280" MouseDoubleClick="PaletteActivate" />
+            </StackPanel>
+          </ui:Card>
         </Border>
-      </Border>
+      </Grid>
     </Grid>
   </DockPanel>
-</Window>
+</ui:FluentWindow>

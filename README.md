@@ -1,4 +1,4 @@
-# Lumen Studio 2.0.0
+# Lumen Studio 2.0.1
 
 Lumen Studio is a native Windows desktop app for local AI image, video, music and voice work. The window is WPF. A hidden Python engine owns the job queue, model registry, ComfyUI, voice, whisper, LM Studio, ffmpeg and Auto Video.
 
@@ -14,7 +14,7 @@ The engine listens on `127.0.0.1` only and requires the per-launch token created
 - One GPU job at a time, with elapsed time, ETA, progress, GPU/VRAM status and a live log
 - Click an output card to open the native viewer: image zoom and pan, video and audio playback, waveform, text, Open, Show in Explorer, Copy path, Reuse settings, Delete
 - Ctrl+K jumps to a screen. The taskbar shows job progress. A toast appears when a job finishes. Window size and position are remembered.
-- Version **2.0.0** comes from the shared `VERSION` file
+- Version **2.0.1** comes from the shared `VERSION` file
 
 ## Screenshots
 
@@ -46,9 +46,9 @@ The engine listens on `127.0.0.1` only and requires the per-launch token created
 
 ## Install
 
-Run `LumenStudio-2.0.0-x64-setup.exe`. It installs per user, upgrades in place, and adds Start menu and desktop shortcuts.
+Run `LumenStudio-2.0.1-x64-setup.exe`. It installs per user, upgrades in place, and adds Start menu and desktop shortcuts.
 
-The portable zip is `LumenStudio-2.0.0-win-x64.zip`. Start `LumenStudio.exe`.
+The portable zip is `LumenStudio-2.0.1-win-x64.zip`. Start `LumenStudio.exe`.
 
 ## Setup from source
 
@@ -76,4 +76,4 @@ Windows CI also runs the FlaUI smoke test against the packaged app in mock mode.
 
 ## Portable Windows build
 
-GitHub Actions builds the installer and zip on `windows-latest` and uploads `LumenStudio-2.0.0-win-x64`.
+GitHub Actions builds the installer and zip on `windows-latest` and uploads `LumenStudio-2.0.1-win-x64`.

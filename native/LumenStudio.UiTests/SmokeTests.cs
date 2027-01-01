@@ -53,7 +53,7 @@ public class SmokeTests
 
             var card = window.FindFirstDescendant(cf => cf.ByAutomationId("AssetCard"));
             Assert.NotNull(card);
-            card!.AsButton().Invoke();
+            card!.DoubleClick();
             var viewer = Retry.WhileNull(() =>
             {
                 var owned = window.ModalWindows.FirstOrDefault(w => w.AutomationId == "ViewerWindow" || (w.Title ?? "").StartsWith("Viewer"));
