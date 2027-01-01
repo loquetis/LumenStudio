@@ -8,6 +8,7 @@ Write-Host "Building $Name"
 python -m PyInstaller --noconfirm --clean --windowed --name LumenStudio `
   --add-data "web;web" `
   --add-data "app/version.py;app" `
+  --add-data "app/tools/transcribe.py;app/tools" `
   --hidden-import uvicorn.logging `
   --hidden-import uvicorn.loops.auto `
   --hidden-import uvicorn.protocols.http.auto `

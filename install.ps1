@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
-Write-Host "Installing Lumen Studio 1.0.1 from source..."
+Write-Host "Installing Lumen Studio 1.0.2 from source..."
 if (-not (Test-Path ".venv")) {
   python -m venv .venv
 }

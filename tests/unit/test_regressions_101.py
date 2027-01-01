@@ -69,6 +69,22 @@ def test_whisper_suggested_path_and_shipped_script():
     assert "--audio" in text
 
 
+def test_frozen_build_finds_bundled_transcribe_script(monkeypatch, tmp_path):
+    from app.paths import transcribe_script_path
+
+    bundled = tmp_path / "app" / "tools"
+    bundled.mkdir(parents=True)
+    script = bundled / "transcribe.py"
+    script.write_text("print('ok')\n", encoding="utf-8")
+    monkeypatch.setattr("app.paths.sys._MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setattr("app.paths.sys.frozen", True, raising=False)
+    assert transcribe_script_path() == script.resolve()
+    build = Path("scripts/build_windows.ps1").read_text(encoding="utf-8")
+    assert "app/tools/transcribe.py;app/tools" in build
+    spec = Path("packaging/lumen_studio.spec").read_text(encoding="utf-8")
+    assert "app/tools/transcribe.py" in spec
+
+
 def test_per_model_workflows_use_real_nodes():
     klein = fill_workflow("image", "flux2-klein", {"prompt": "fox", "width": 1024, "height": 1024, "steps": 4, "seed": 1})
     assert klein["70"]["inputs"]["unet_name"] == "flux-2-klein-4b-fp8.safetensors"

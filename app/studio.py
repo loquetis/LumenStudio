@@ -445,9 +445,11 @@ class Studio:
         if not src or not Path(src).is_file():
             raise RuntimeError("Transcription needs an audio file path.")
         out = self.output_dir / f"job{job['id']}.txt"
-        script = Path(self.settings.get("whisper_script") or "")
+        from app.paths import transcribe_script_path
+
+        script = transcribe_script_path(str(self.settings.get("whisper_script") or "") or None)
         if not script.is_file():
-            script = Path(__file__).resolve().parent / "tools" / "transcribe.py"
+            raise RuntimeError(f"Whisper script was not found at {script}.")
         python = venv_python(venv)
         cmd = [str(python), str(script), "--audio", src, "--out", str(out), "--model", str(self.settings.get("whisper_model") or "small")]
         from app.proc import popen
