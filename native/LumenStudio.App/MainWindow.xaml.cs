@@ -9,8 +9,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LumenStudio.Core;
 using Microsoft.Win32;
-using Windows.Data.Xml.Dom;
-using Windows.UI.Notifications;
 
 namespace LumenStudio.App;
 
@@ -150,6 +148,25 @@ public partial class MainWindow : Window
         }
     }
 
+    private static void ShowToast(string title, string body)
+    {
+        var safeTitle = title.Replace("'", "''");
+        var safeBody = body.Replace("'", "''");
+        var script =
+            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; " +
+            "$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; " +
+            "$xml.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>" + safeTitle + "</text><text>" + safeBody + "</text></binding></visual></toast>'); " +
+            "$toast = New-Object Windows.UI.Notifications.ToastNotification $xml; " +
+            "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('LumenStudio').Show($toast)";
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = "-NoProfile -WindowStyle Hidden -Command \"" + script.Replace("\"", "\\\"") + "\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+    }
+
     private string? _lastDone;
 
     private void MaybeNotify(QueueDto? queue)
@@ -162,11 +179,7 @@ public partial class MainWindow : Window
         _lastDone = key;
         try
         {
-            var xml = new XmlDocument();
-            var title = System.Security.SecurityElement.Escape("Lumen Studio") ?? "Lumen Studio";
-            var body = System.Security.SecurityElement.Escape(done.Title + " finished") ?? "Job finished";
-            xml.LoadXml($"<toast><visual><binding template=\"ToastGeneric\"><text>{title}</text><text>{body}</text></binding></visual></toast>");
-            ToastNotificationManager.CreateToastNotifier("LumenStudio").Show(new ToastNotification(xml));
+            ShowToast("Lumen Studio", done.Title + " finished");
         }
         catch
         {
